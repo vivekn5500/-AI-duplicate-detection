@@ -3,7 +3,6 @@ import pandas as pd
 import re
 import json
 from deep_translator import GoogleTranslator
-from sentence_transformers import SentenceTransformer
 from sklearn.metrics.pairwise import cosine_similarity
 import yake
 import networkx as nx
@@ -17,7 +16,8 @@ from html_utils import (
     build_match_card_html,
     clean_html_for_markdown,
 )
-from pipeline_utils import run_analysis_pipeline
+from model_utils import DEFAULT_MODEL_NAME, ModelLoadError, load_sentence_transformer
+from pipeline_utils import run_analysis_pipeline, validate_records_for_analysis
 from upload_utils import (
     UploadValidationError,
     parse_csv_bytes,
@@ -34,12 +34,19 @@ st.set_page_config(
     initial_sidebar_state="expanded"
 )
 
-# 2. CACHED AI RESOURCES
+# 2. CACHED AI RESOURCES (Lazy-loaded on analysis execution; failures are not cached)
 @st.cache_resource
 def load_transformer_model():
-    return SentenceTransformer('all-MiniLM-L6-v2')
+    return load_sentence_transformer(DEFAULT_MODEL_NAME)
 
-model = load_transformer_model()
+
+def clear_analysis_state():
+    """Reset computed analysis state so failed runs do not display stale results."""
+    st.session_state['embeddings'] = None
+    st.session_state['similarity_matrix'] = None
+    st.session_state['cleaned_data'] = None
+    st.session_state['original_data'] = None
+    st.session_state['keywords'] = {}
 
 # 3. GLOBAL HTML RENDER ENGINE (Prevents markdown code-block escapes)
 def render_html(html_str):
@@ -963,6 +970,9 @@ if run_pipeline:
     else:
         with st.status("Executing De-duplication Pipeline...", expanded=True) as status_indicator:
             try:
+                validate_records_for_analysis(data)
+                status_indicator.write("🧠 Loading S-BERT semantic model (all-MiniLM-L6-v2)...")
+                model = load_transformer_model()
                 result = run_analysis_pipeline(
                     records=data,
                     translate_fn=safe_translate,
@@ -972,11 +982,13 @@ if run_pipeline:
                     keyword_fn=extract_keywords,
                     progress_callback=status_indicator.write,
                 )
-            except UploadValidationError as exc:
+            except (UploadValidationError, ModelLoadError) as exc:
+                clear_analysis_state()
                 st.error(f"⚠️ {exc}")
                 status_indicator.update(label="Pipeline Execution Failed", state="error")
             else:
                 if not result["cleaned_data"]:
+                    clear_analysis_state()
                     st.error("No valid records remain after syntactic cleaning.")
                     status_indicator.update(label="Pipeline Execution Failed", state="error")
                 else:
