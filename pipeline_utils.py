@@ -1,5 +1,9 @@
 """Analysis pipeline entry point with defensive validation and stage error isolation."""
 
+import math
+import numbers
+
+import networkx as nx
 import numpy as np
 
 from translation_utils import (
@@ -15,6 +19,89 @@ SCORE_OVERSHOOT_TOLERANCE = 1e-5
 
 class PipelineExecutionError(RuntimeError):
     """Raised when embedding, similarity, or alignment validation fails."""
+
+
+def compute_connected_clusters(
+    similarity_matrix,
+    threshold,
+    record_count=None,
+    include_singletons=False,
+):
+    """Group record indices into deterministic connected components above threshold.
+
+    Uses the same upper-triangle qualifying rule (`score > threshold`) as graph
+    construction so Tab 1 clusters stay aligned with Tab 2 graph topology.
+    """
+    if isinstance(threshold, bool) or not isinstance(threshold, numbers.Real):
+        raise PipelineExecutionError(
+            "Similarity threshold must be a finite numeric value within [-1.0, 1.0]."
+        )
+    threshold_val = float(threshold)
+    if not math.isfinite(threshold_val) or threshold_val < -1.0 or threshold_val > 1.0:
+        raise PipelineExecutionError(
+            "Similarity threshold must be a finite numeric value within [-1.0, 1.0]."
+        )
+
+    if similarity_matrix is None:
+        raise PipelineExecutionError("Similarity matrix must not be None.")
+
+    try:
+        raw_array = np.asarray(similarity_matrix)
+    except (TypeError, ValueError) as exc:
+        raise PipelineExecutionError(
+            "Similarity matrix has an invalid or ragged numeric structure."
+        ) from exc
+
+    if raw_array.dtype.kind not in ("i", "u", "f"):
+        raise PipelineExecutionError(
+            "Similarity matrix must be a non-empty 2D numeric matrix."
+        )
+
+    try:
+        sim_array = np.asarray(raw_array, dtype=float)
+    except (TypeError, ValueError) as exc:
+        raise PipelineExecutionError(
+            "Similarity matrix contains non-numeric values."
+        ) from exc
+
+    if sim_array.ndim != 2 or sim_array.shape[0] == 0 or sim_array.shape[0] != sim_array.shape[1]:
+        raise PipelineExecutionError(
+            f"Similarity matrix must be a non-empty square 2D matrix, got shape {sim_array.shape}."
+        )
+
+    if not np.isfinite(sim_array).all():
+        raise PipelineExecutionError(
+            "Similarity matrix contains non-finite values (NaN or Infinity)."
+        )
+
+    n = sim_array.shape[0]
+    if record_count is not None:
+        if isinstance(record_count, bool) or not isinstance(record_count, (int, np.integer)):
+            raise PipelineExecutionError("record_count must be a positive integer.")
+        record_count_int = int(record_count)
+        if record_count_int <= 0:
+            raise PipelineExecutionError("record_count must be a positive integer.")
+        if sim_array.shape != (record_count_int, record_count_int):
+            raise PipelineExecutionError(
+                f"Similarity matrix shape {sim_array.shape} does not match record_count ({record_count_int}, {record_count_int})."
+            )
+
+    graph = nx.Graph()
+    graph.add_nodes_from(range(n))
+
+    for i in range(n):
+        for j in range(i + 1, n):
+            if float(sim_array[i, j]) > threshold_val:
+                graph.add_edge(i, j)
+
+    min_size = 1 if include_singletons else 2
+    clusters = [
+        sorted(component)
+        for component in nx.connected_components(graph)
+        if len(component) >= min_size
+    ]
+    clusters.sort(key=lambda group: group[0])
+    return clusters
 
 
 def validate_records_for_analysis(records, max_records=MAX_RECORDS):

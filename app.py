@@ -17,7 +17,7 @@ from html_utils import (
     clean_html_for_markdown,
 )
 from model_utils import DEFAULT_MODEL_NAME, ModelLoadError, load_sentence_transformer
-from pipeline_utils import run_analysis_pipeline, PipelineExecutionError, validate_records_for_analysis
+from pipeline_utils import run_analysis_pipeline, PipelineExecutionError, validate_records_for_analysis, compute_connected_clusters
 from translation_utils import STATUS_SKIPPED_DISABLED, translate_records
 from upload_utils import (
     UploadValidationError,
@@ -1050,19 +1050,11 @@ if st.session_state['similarity_matrix'] is not None:
     item_keywords = st.session_state['keywords']
     
     # 9. COMPUTE DYNAMIC CLUSTERS & METRICS AT SPECIFIED THRESHOLD
-    visited = set()
-    groups = []
-    
-    for i in range(len(cleaned_data)):
-        if i in visited:
-            continue
-        group = [i]
-        for j in range(i+1, len(cleaned_data)):
-            if similarity_matrix[i][j] > threshold:
-                group.append(j)
-                visited.add(j)
-        if len(group) > 1:
-            groups.append(group)
+    groups = compute_connected_clusters(
+        similarity_matrix,
+        threshold,
+        record_count=len(cleaned_data),
+    )
             
     # Calculate key descriptive metrics
     total_records = len(original_data)
