@@ -1,4 +1,6 @@
-"""Analysis pipeline entry point with defensive record-limit validation."""
+"""Analysis pipeline entry point with defensive validation and stage error isolation."""
+
+import numpy as np
 
 from translation_utils import (
     STATUS_TRANSLATED,
@@ -8,6 +10,13 @@ from translation_utils import (
 from upload_utils import MAX_RECORDS, UploadValidationError, validate_record_limit
 
 
+SCORE_OVERSHOOT_TOLERANCE = 1e-5
+
+
+class PipelineExecutionError(RuntimeError):
+    """Raised when embedding, similarity, or alignment validation fails."""
+
+
 def validate_records_for_analysis(records, max_records=MAX_RECORDS):
     """Validate records before any translation, embedding, or similarity work."""
     if not records:
@@ -15,6 +24,107 @@ def validate_records_for_analysis(records, max_records=MAX_RECORDS):
             "Input channel is empty. Please feed records or upload documents."
         )
     validate_record_limit(records, source_label="Input dataset", max_records=max_records)
+
+
+def _generate_validated_embeddings(cleaned_data, encode_fn):
+    """Generate embeddings and verify non-empty 2D finite output matching record count."""
+    try:
+        embeddings = encode_fn(cleaned_data)
+    except MemoryError as exc:
+        raise PipelineExecutionError(
+            "Insufficient memory while generating semantic embeddings. "
+            "Please reduce the number or length of records and try again."
+        ) from exc
+    except (RuntimeError, ValueError, TypeError, OSError) as exc:
+        raise PipelineExecutionError(
+            "Failed to generate semantic embeddings for the supplied records."
+        ) from exc
+
+    if embeddings is None:
+        raise PipelineExecutionError(
+            "Embedding generation returned no vectors."
+        )
+
+    try:
+        emb_array = np.asarray(embeddings, dtype=float)
+    except (TypeError, ValueError) as exc:
+        raise PipelineExecutionError(
+            "Embedding output has an invalid numeric structure."
+        ) from exc
+
+    if emb_array.ndim != 2 or emb_array.shape[0] != len(cleaned_data) or emb_array.shape[1] == 0:
+        raise PipelineExecutionError(
+            "Embedding output dimensions do not match the processed records."
+        )
+
+    if not np.isfinite(emb_array).all():
+        raise PipelineExecutionError(
+            "Embedding output contains non-finite values (NaN or Infinity)."
+        )
+
+    return embeddings
+
+
+def _compute_validated_similarity(embeddings, expected_count, similarity_fn):
+    """Compute pairwise similarity and validate (N, N) shape, finiteness, and bounds."""
+    try:
+        similarity_matrix = similarity_fn(embeddings)
+    except MemoryError as exc:
+        raise PipelineExecutionError(
+            "Insufficient memory while computing similarity scores."
+        ) from exc
+    except (RuntimeError, ValueError, TypeError) as exc:
+        raise PipelineExecutionError(
+            "Failed to compute cosine similarity scores."
+        ) from exc
+
+    if similarity_matrix is None:
+        raise PipelineExecutionError(
+            "Similarity calculation returned no matrix."
+        )
+
+    try:
+        sim_array = np.asarray(similarity_matrix, dtype=float)
+    except (TypeError, ValueError) as exc:
+        raise PipelineExecutionError(
+            "Similarity matrix has an invalid numeric structure."
+        ) from exc
+
+    if sim_array.ndim != 2 or sim_array.shape != (expected_count, expected_count):
+        raise PipelineExecutionError(
+            f"Similarity matrix shape {sim_array.shape} does not match expected "
+            f"({expected_count}, {expected_count})."
+        )
+
+    if not np.isfinite(sim_array).all():
+        raise PipelineExecutionError(
+            "Similarity matrix contains non-finite values (NaN or Infinity)."
+        )
+
+    min_score = float(sim_array.min())
+    max_score = float(sim_array.max())
+    if min_score < -1.0 - SCORE_OVERSHOOT_TOLERANCE or max_score > 1.0 + SCORE_OVERSHOOT_TOLERANCE:
+        raise PipelineExecutionError(
+            "Similarity matrix contains scores outside the valid [-1.0, 1.0] cosine range."
+        )
+
+    if min_score < -1.0 or max_score > 1.0:
+        sim_array = np.clip(sim_array, -1.0, 1.0)
+        return sim_array
+
+    return similarity_matrix
+
+
+def _extract_keywords_safely(cleaned_data, keyword_fn):
+    """Extract keywords per record, isolating YAKE errors to empty lists."""
+    item_keywords = {}
+    for idx, text in enumerate(cleaned_data):
+        try:
+            keywords = keyword_fn(text)
+        except (ValueError, IndexError, ZeroDivisionError, RuntimeError):
+            keywords = []
+        item_keywords[idx] = list(keywords) if keywords else []
+    return item_keywords
 
 
 def run_analysis_pipeline(
@@ -41,6 +151,14 @@ def run_analysis_pipeline(
     report("🔄 Translating and normalising input channels...")
     if batch_translate_fn is not None:
         translation_summary = batch_translate_fn(records)
+        if (
+            translation_summary is None
+            or not hasattr(translation_summary, "results")
+            or len(translation_summary.results) != len(records)
+        ):
+            raise PipelineExecutionError(
+                "Translation result count does not match the input record count."
+            )
         translated_pairs = [
             (res.original_text, res.translated_text)
             for res in translation_summary.results
@@ -96,16 +214,17 @@ def run_analysis_pipeline(
 
     report("🧼 Cleaning duplicate nodes...")
     report("🧠 Generating S-BERT neural embeddings (384-dimensional)...")
-    embeddings = encode_fn(cleaned_data)
+    embeddings = _generate_validated_embeddings(cleaned_data, encode_fn)
 
     report("📊 Computing cosine similarity matrices...")
-    similarity_matrix = similarity_fn(embeddings)
+    similarity_matrix = _compute_validated_similarity(
+        embeddings,
+        expected_count=len(cleaned_data),
+        similarity_fn=similarity_fn,
+    )
 
     report("🔑 Extracting semantic keywords via YAKE...")
-    item_keywords = {
-        idx: keyword_fn(text)
-        for idx, text in enumerate(cleaned_data)
-    }
+    item_keywords = _extract_keywords_safely(cleaned_data, keyword_fn)
 
     return {
         "embeddings": embeddings,

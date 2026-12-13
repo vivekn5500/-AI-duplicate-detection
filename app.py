@@ -16,7 +16,7 @@ from html_utils import (
     clean_html_for_markdown,
 )
 from model_utils import DEFAULT_MODEL_NAME, ModelLoadError, load_sentence_transformer
-from pipeline_utils import run_analysis_pipeline, validate_records_for_analysis
+from pipeline_utils import run_analysis_pipeline, PipelineExecutionError, validate_records_for_analysis
 from translation_utils import translate_records
 from upload_utils import (
     UploadValidationError,
@@ -755,9 +755,12 @@ def safe_translate(text):
     return summary.results[0].translated_text
 
 def extract_keywords(text):
-    kw_extractor = yake.KeywordExtractor(lan="en", top=3)
-    keywords = kw_extractor.extract_keywords(text)
-    return [kw[0] for kw in keywords]
+    try:
+        kw_extractor = yake.KeywordExtractor(lan="en", top=3)
+        keywords = kw_extractor.extract_keywords(text)
+        return [kw[0] for kw in keywords]
+    except (ValueError, IndexError, ZeroDivisionError, RuntimeError):
+        return []
 
 def create_graph(data, similarity_matrix, threshold, height=520):
     G = nx.Graph()
@@ -977,6 +980,7 @@ if 'translation_summary' not in st.session_state:
 # 8. EXECUTE PIPELINE OR RENDER INITIAL STATE
 if run_pipeline:
     if not data:
+        clear_analysis_state()
         st.warning("⚠️ Input channel is empty. Please feed records or upload documents in the sidebar.")
     else:
         with st.status("Executing De-duplication Pipeline...", expanded=True) as status_indicator:
@@ -997,7 +1001,7 @@ if run_pipeline:
                         consent_enabled=allow_external_translation,
                     ),
                 )
-            except (UploadValidationError, ModelLoadError) as exc:
+            except (UploadValidationError, ModelLoadError, PipelineExecutionError) as exc:
                 clear_analysis_state()
                 st.error(f"⚠️ {exc}")
                 status_indicator.update(label="Pipeline Execution Failed", state="error")
@@ -1131,8 +1135,8 @@ if st.session_state['similarity_matrix'] is not None:
                 # Gather keywords from all items in this cluster
                 all_group_kws = []
                 for node_idx in group:
-                    all_group_kws.extend(item_keywords[node_idx])
-                unique_group_kws = list(set(all_group_kws))[:5]
+                    all_group_kws.extend(item_keywords.get(node_idx, []))
+                unique_group_kws = list(dict.fromkeys(all_group_kws))[:5]
                 
                 group_items = [original_data[i] for i in group]
                 render_html(build_cluster_card_html(idx + 1, group_items, unique_group_kws))
@@ -1181,7 +1185,7 @@ if st.session_state['similarity_matrix'] is not None:
                 # Compute overlapping lexical tokens
                 words1 = set(cleaned_data[i].split())
                 words2 = set(cleaned_data[j].split())
-                common_tokens = words1.intersection(words2)
+                common_tokens = sorted(words1.intersection(words2))
                 common_str = ", ".join(common_tokens) if common_tokens else "None (Pure Semantic Match)"
                 
                 if score >= 0.9:
