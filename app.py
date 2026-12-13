@@ -2,6 +2,7 @@ import streamlit as st
 import pandas as pd
 import re
 import json
+import unicodedata
 from sklearn.metrics.pairwise import cosine_similarity
 import yake
 import networkx as nx
@@ -17,7 +18,7 @@ from html_utils import (
 )
 from model_utils import DEFAULT_MODEL_NAME, ModelLoadError, load_sentence_transformer
 from pipeline_utils import run_analysis_pipeline, PipelineExecutionError, validate_records_for_analysis
-from translation_utils import translate_records
+from translation_utils import STATUS_SKIPPED_DISABLED, translate_records
 from upload_utils import (
     UploadValidationError,
     parse_csv_bytes,
@@ -743,13 +744,24 @@ def clean_text(text):
         return ""
     if not isinstance(text, str):
         text = str(text)
-    text = text.lower()
-    text = re.sub(r'[^a-zA-Z0-9\s]', ' ', text)
-    text = re.sub(r'\s+', ' ', text).strip()
-    return text
+    normalized = unicodedata.normalize("NFC", text).lower()
+    cleaned_chars = [
+        ch
+        if (
+            unicodedata.category(ch)[0] in ("L", "M", "N")
+            or ch in ("\u200c", "\u200d")
+            or ch.isspace()
+        )
+        else " "
+        for ch in normalized
+    ]
+    collapsed = re.sub(r"\s+", " ", "".join(cleaned_chars)).strip()
+    if not any(unicodedata.category(ch)[0] in ("L", "M", "N") for ch in collapsed):
+        return ""
+    return unicodedata.normalize("NFC", collapsed)
 
-def safe_translate(text):
-    summary = translate_records([text], consent_enabled=True)
+def safe_translate(text, consent_enabled=False):
+    summary = translate_records([text], consent_enabled=consent_enabled)
     if not summary.results:
         return text
     return summary.results[0].translated_text
@@ -1113,6 +1125,16 @@ if st.session_state['similarity_matrix'] is not None:
             f"⚠️ Translation fell back to original text for {translation_summary.fallback_count} "
             f"of {translation_summary.total} record(s) ({reason_summary}). "
             "Multilingual matching accuracy may be reduced."
+        )
+    elif translation_summary and any(
+        res.status == STATUS_SKIPPED_DISABLED and not res.original_text.isascii()
+        for res in translation_summary.results
+    ):
+        st.info(
+            "ℹ️ Non-ASCII records were analyzed without external translation because "
+            "Google Translate consent is disabled. Cross-lingual matching with the "
+            "English-focused model (all-MiniLM-L6-v2) works best when translation is "
+            "explicitly enabled in the sidebar."
         )
     
     # 11. TABS NAVIGATION PANEL

@@ -195,7 +195,7 @@ def run_analysis_pipeline(
 
     for item, translated in translated_pairs:
         cleaned = clean_fn(translated)
-        if len(cleaned) > 2:
+        if cleaned:
             pair = (item, cleaned)
             if pair not in seen_pairs:
                 seen_pairs.add(pair)
