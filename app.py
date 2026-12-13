@@ -2,7 +2,6 @@ import streamlit as st
 import pandas as pd
 import re
 import json
-from deep_translator import GoogleTranslator
 from sklearn.metrics.pairwise import cosine_similarity
 import yake
 import networkx as nx
@@ -18,6 +17,7 @@ from html_utils import (
 )
 from model_utils import DEFAULT_MODEL_NAME, ModelLoadError, load_sentence_transformer
 from pipeline_utils import run_analysis_pipeline, validate_records_for_analysis
+from translation_utils import translate_records
 from upload_utils import (
     UploadValidationError,
     parse_csv_bytes,
@@ -47,6 +47,7 @@ def clear_analysis_state():
     st.session_state['cleaned_data'] = None
     st.session_state['original_data'] = None
     st.session_state['keywords'] = {}
+    st.session_state['translation_summary'] = None
 
 # 3. GLOBAL HTML RENDER ENGINE (Prevents markdown code-block escapes)
 def render_html(html_str):
@@ -748,13 +749,10 @@ def clean_text(text):
     return text
 
 def safe_translate(text):
-    try:
-        translated = GoogleTranslator(source='auto', target='en').translate(text)
-        if translated is None or not isinstance(translated, str) or not translated.strip():
-            return text
-        return translated
-    except:
+    summary = translate_records([text], consent_enabled=True)
+    if not summary.results:
         return text
+    return summary.results[0].translated_text
 
 def extract_keywords(text):
     kw_extractor = yake.KeywordExtractor(lan="en", top=3)
@@ -911,6 +909,17 @@ with st.sidebar:
     st.markdown("<hr style='border-color: rgba(255,255,255,0.05); margin: 1.8rem 0 1.2rem 0;'>", unsafe_allow_html=True)
     st.subheader("🎚️ Model Parameters")
     threshold = st.slider("Similarity Cutoff Threshold", min_value=0.0, max_value=1.0, value=0.75, step=0.05)
+
+    allow_external_translation = st.checkbox(
+        "Allow sending records that require translation to Google Translate",
+        value=False,
+    )
+    st.caption(
+        "External provider notice: Google Translate is an external third-party service. "
+        "When checked, only records requiring translation (non-English or ambiguous text) "
+        "are sent externally; when unchecked, no text leaves this application. Do not "
+        "submit confidential, personal, or sensitive information."
+    )
     
     st.markdown("<br>", unsafe_allow_html=True)
     run_pipeline = st.button("⚡ Execute AI Analysis", type="primary", use_container_width=True)
@@ -962,6 +971,8 @@ if 'original_data' not in st.session_state:
     st.session_state['original_data'] = None
 if 'keywords' not in st.session_state:
     st.session_state['keywords'] = {}
+if 'translation_summary' not in st.session_state:
+    st.session_state['translation_summary'] = None
 
 # 8. EXECUTE PIPELINE OR RENDER INITIAL STATE
 if run_pipeline:
@@ -981,15 +992,27 @@ if run_pipeline:
                     similarity_fn=cosine_similarity,
                     keyword_fn=extract_keywords,
                     progress_callback=status_indicator.write,
+                    batch_translate_fn=lambda recs: translate_records(
+                        recs,
+                        consent_enabled=allow_external_translation,
+                    ),
                 )
             except (UploadValidationError, ModelLoadError) as exc:
                 clear_analysis_state()
                 st.error(f"⚠️ {exc}")
                 status_indicator.update(label="Pipeline Execution Failed", state="error")
             else:
+                translation_summary = result.get("translation_summary")
                 if not result["cleaned_data"]:
                     clear_analysis_state()
-                    st.error("No valid records remain after syntactic cleaning.")
+                    if translation_summary and translation_summary.fallback_count > 0:
+                        st.error(
+                            "No valid records remain after syntactic cleaning. "
+                            f"External translation fell back to original text for {translation_summary.fallback_count} "
+                            "record(s), which may have reduced multilingual text preservation."
+                        )
+                    else:
+                        st.error("No valid records remain after syntactic cleaning.")
                     status_indicator.update(label="Pipeline Execution Failed", state="error")
                 else:
                     # Update Session State variables
@@ -998,6 +1021,7 @@ if run_pipeline:
                     st.session_state['cleaned_data'] = result['cleaned_data']
                     st.session_state['original_data'] = result['original_data']
                     st.session_state['keywords'] = result['keywords']
+                    st.session_state['translation_summary'] = translation_summary
                     st.session_state['run_id'] += 1
 
                     status_indicator.update(label="✓ AI Pipeline Complete!", state="complete", expanded=False)
@@ -1074,6 +1098,18 @@ if st.session_state['similarity_matrix'] is not None:
     </div>
     """
     render_html(kpi_html)
+
+    translation_summary = st.session_state.get('translation_summary')
+    if translation_summary and translation_summary.fallback_count > 0:
+        reason_summary = ", ".join(
+            f"{reason}: {count}"
+            for reason, count in sorted(translation_summary.failure_reasons.items())
+        )
+        st.warning(
+            f"⚠️ Translation fell back to original text for {translation_summary.fallback_count} "
+            f"of {translation_summary.total} record(s) ({reason_summary}). "
+            "Multilingual matching accuracy may be reduced."
+        )
     
     # 11. TABS NAVIGATION PANEL
     tab1, tab2, tab3, tab4 = st.tabs([
@@ -1264,7 +1300,7 @@ else:
                 <div class="feature-icon">🌐</div>
                 <div class="feature-text">
                     <h4>Multilingual Support & Translation</h4>
-                    <p>Syntactically detects and normalizes non-English text automatically before computing similarity vectors.</p>
+                    <p>Optionally translates non-English text via external Google Translate (opt-in consent required; do not submit confidential data) before computing similarity vectors.</p>
                 </div>
             </div>
             

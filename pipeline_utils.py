@@ -1,5 +1,10 @@
 """Analysis pipeline entry point with defensive record-limit validation."""
 
+from translation_utils import (
+    STATUS_TRANSLATED,
+    TranslationResult,
+    TranslationSummary,
+)
 from upload_utils import MAX_RECORDS, UploadValidationError, validate_record_limit
 
 
@@ -21,6 +26,7 @@ def run_analysis_pipeline(
     keyword_fn,
     max_records=MAX_RECORDS,
     progress_callback=None,
+    batch_translate_fn=None,
 ):
     """Execute translation, cleaning, deduplication, embeddings, similarity, and YAKE.
 
@@ -33,12 +39,43 @@ def run_analysis_pipeline(
             progress_callback(message)
 
     report("🔄 Translating and normalising input channels...")
+    if batch_translate_fn is not None:
+        translation_summary = batch_translate_fn(records)
+        translated_pairs = [
+            (res.original_text, res.translated_text)
+            for res in translation_summary.results
+        ]
+    else:
+        results = []
+        translated_pairs = []
+        for idx, item in enumerate(records):
+            translated = translate_fn(item)
+            results.append(
+                TranslationResult(
+                    index=idx,
+                    original_text=item,
+                    translated_text=translated,
+                    status=STATUS_TRANSLATED,
+                    was_skipped=False,
+                    used_fallback=False,
+                    failure_reason=None,
+                )
+            )
+            translated_pairs.append((item, translated))
+        translation_summary = TranslationSummary(
+            total=len(results),
+            translated_count=len(results),
+            skipped_count=0,
+            fallback_count=0,
+            failure_reasons={},
+            results=results,
+        )
+
     cleaned_data = []
     original_data = []
     seen_pairs = set()
 
-    for item in records:
-        translated = translate_fn(item)
+    for item, translated in translated_pairs:
         cleaned = clean_fn(translated)
         if len(cleaned) > 2:
             pair = (item, cleaned)
@@ -54,6 +91,7 @@ def run_analysis_pipeline(
             "cleaned_data": [],
             "original_data": [],
             "keywords": {},
+            "translation_summary": translation_summary,
         }
 
     report("🧼 Cleaning duplicate nodes...")
@@ -75,4 +113,5 @@ def run_analysis_pipeline(
         "cleaned_data": cleaned_data,
         "original_data": original_data,
         "keywords": item_keywords,
+        "translation_summary": translation_summary,
     }
