@@ -1,7 +1,6 @@
 import streamlit as st
 import pandas as pd
 import re
-import fitz
 import json
 from deep_translator import GoogleTranslator
 from sentence_transformers import SentenceTransformer
@@ -11,6 +10,21 @@ import networkx as nx
 from pyvis.network import Network
 import streamlit.components.v1 as components
 import textwrap
+
+from html_utils import (
+    build_cluster_card_html,
+    build_graph_node_attrs,
+    build_match_card_html,
+    clean_html_for_markdown,
+)
+from pipeline_utils import run_analysis_pipeline
+from upload_utils import (
+    UploadValidationError,
+    parse_csv_bytes,
+    parse_manual_records,
+    parse_pdf_bytes,
+    read_uploaded_file_bytes,
+)
 
 # 1. PAGE CONFIGURATION
 st.set_page_config(
@@ -32,11 +46,10 @@ def render_html(html_str):
     """
     Cleans leading/trailing whitespace from each line and filters empty lines
     to prevent the Streamlit Markdown engine from treating HTML tags as
-    indented code blocks.
+    indented code blocks. Callers must only pass trusted structural HTML with
+    any user-controlled text pre-escaped via html_utils.escape_html().
     """
-    lines = [line.strip() for line in html_str.split("\n")]
-    cleaned_lines = [line for line in lines if line]
-    cleaned_html = " ".join(cleaned_lines)
+    cleaned_html = clean_html_for_markdown(html_str)
     st.markdown(cleaned_html, unsafe_allow_html=True)
 
 # 4. PREMIUM DARK CSS INJECTION (Stripe, Notion, OpenAI Aesthetics)
@@ -745,11 +758,9 @@ def create_graph(data, similarity_matrix, threshold, height=520):
     G = nx.Graph()
 
     for i, text in enumerate(data):
-        label_text = str(text)
-        if len(label_text) > 30:
-            label_text = label_text[:27] + "..."
+        label_text, safe_title = build_graph_node_attrs(text)
         # Pass the Outfit font and clean styling to elements directly
-        G.add_node(i, label=label_text, title=str(text))
+        G.add_node(i, label=label_text, title=safe_title)
 
     for i in range(len(data)):
         for j in range(i+1, len(data)):
@@ -758,7 +769,13 @@ def create_graph(data, similarity_matrix, threshold, height=520):
                 G.add_edge(i, j, weight=float(round(score, 2)), title=f"Cosine Similarity: {score:.2f}")
 
     # Set PyVis configurations aligning to modern dark layout
-    net = Network(height=f"{height}px", width="100%", bgcolor="#070A10", font_color="#E2E8F0")
+    net = Network(
+        height=f"{height}px",
+        width="100%",
+        bgcolor="#070A10",
+        font_color="#E2E8F0",
+        cdn_resources="in_line",
+    )
     net.from_nx(G)
     
     options = {
@@ -806,8 +823,7 @@ def create_graph(data, similarity_matrix, threshold, height=520):
         }
     }
     net.set_options(json.dumps(options))
-    net.save_graph("graph.html")
-    return "graph.html"
+    return net.generate_html()
 
 # 6. SIDEBAR CONTROLS SECTION
 with st.sidebar:
@@ -845,7 +861,11 @@ with st.sidebar:
             label_visibility="collapsed"
         )
         if user_input:
-            data = [d.strip() for d in user_input.split("\n") if d.strip()]
+            try:
+                data = parse_manual_records(user_input)
+            except UploadValidationError as exc:
+                data = []
+                st.error(f"⚠️ {exc}")
             
     elif option == "CSV Spreadsheet":
         render_html("""
@@ -856,9 +876,13 @@ with st.sidebar:
         """)
         file = st.file_uploader("Upload CSV File", type=["csv"], label_visibility="collapsed")
         if file:
-            df = pd.read_csv(file)
-            data = df.iloc[:, 0].dropna().astype(str).tolist()
-            st.success(f"✓ Loaded {len(data)} rows successfully")
+            try:
+                raw_bytes = read_uploaded_file_bytes(file, "CSV")
+                data = parse_csv_bytes(raw_bytes)
+                st.success(f"✓ Loaded {len(data)} rows successfully")
+            except UploadValidationError as exc:
+                data = []
+                st.error(f"⚠️ {exc}")
             
     elif option == "PDF Document":
         render_html("""
@@ -869,12 +893,13 @@ with st.sidebar:
         """)
         file = st.file_uploader("Upload PDF File", type=["pdf"], label_visibility="collapsed")
         if file:
-            pdf = fitz.open(stream=file.read(), filetype="pdf")
-            text_data = []
-            for page in pdf:
-                text_data.extend(page.get_text().split("\n"))
-            data = [t.strip() for t in text_data if t.strip()]
-            st.success(f"✓ Extracted {len(data)} document elements")
+            try:
+                raw_bytes = read_uploaded_file_bytes(file, "PDF")
+                data = parse_pdf_bytes(raw_bytes)
+                st.success(f"✓ Extracted {len(data)} document elements")
+            except UploadValidationError as exc:
+                data = []
+                st.error(f"⚠️ {exc}")
 
     st.markdown("<hr style='border-color: rgba(255,255,255,0.05); margin: 1.8rem 0 1.2rem 0;'>", unsafe_allow_html=True)
     st.subheader("🎚️ Model Parameters")
@@ -937,51 +962,33 @@ if run_pipeline:
         st.warning("⚠️ Input channel is empty. Please feed records or upload documents in the sidebar.")
     else:
         with st.status("Executing De-duplication Pipeline...", expanded=True) as status_indicator:
-            cleaned_data = []
-            original_data = []
-            
-            status_indicator.write("🔄 Translating and normalising input channels...")
-            # Step A: Multilingual Translation and syntactic cleaning
-            for item in data:
-                translated = safe_translate(item)
-                cleaned = clean_text(translated)
-                if len(cleaned) > 2:
-                    cleaned_data.append(cleaned)
-                    original_data.append(item)
-            
-            if not cleaned_data:
-                st.error("No valid records remain after syntactic cleaning.")
+            try:
+                result = run_analysis_pipeline(
+                    records=data,
+                    translate_fn=safe_translate,
+                    clean_fn=clean_text,
+                    encode_fn=model.encode,
+                    similarity_fn=cosine_similarity,
+                    keyword_fn=extract_keywords,
+                    progress_callback=status_indicator.write,
+                )
+            except UploadValidationError as exc:
+                st.error(f"⚠️ {exc}")
                 status_indicator.update(label="Pipeline Execution Failed", state="error")
             else:
-                status_indicator.write("🧼 Cleaning duplicate nodes...")
-                # Step B: Remove absolute duplicates safely
-                unique_pairs = list(dict.fromkeys(zip(original_data, cleaned_data)))
-                original_data, cleaned_data = zip(*unique_pairs)
-                original_data = list(original_data)
-                cleaned_data = list(cleaned_data)
-                
-                status_indicator.write("🧠 Generating S-BERT neural embeddings (384-dimensional)...")
-                # Step C: Load sentence BERT Embeddings & Cosine Matrix
-                embeddings = model.encode(cleaned_data)
-                
-                status_indicator.write("📊 Computing cosine similarity matrices...")
-                similarity_matrix = cosine_similarity(embeddings)
-                
-                status_indicator.write("🔑 Extracting semantic keywords via YAKE...")
-                # Step D: Pre-extract keywords for each unique item via YAKE
-                item_keywords = {}
-                for idx, text in enumerate(cleaned_data):
-                    item_keywords[idx] = extract_keywords(text)
-                
-                # Update Session State variables
-                st.session_state['embeddings'] = embeddings
-                st.session_state['similarity_matrix'] = similarity_matrix
-                st.session_state['cleaned_data'] = cleaned_data
-                st.session_state['original_data'] = original_data
-                st.session_state['keywords'] = item_keywords
-                st.session_state['run_id'] += 1
-                
-                status_indicator.update(label="✓ AI Pipeline Complete!", state="complete", expanded=False)
+                if not result["cleaned_data"]:
+                    st.error("No valid records remain after syntactic cleaning.")
+                    status_indicator.update(label="Pipeline Execution Failed", state="error")
+                else:
+                    # Update Session State variables
+                    st.session_state['embeddings'] = result['embeddings']
+                    st.session_state['similarity_matrix'] = result['similarity_matrix']
+                    st.session_state['cleaned_data'] = result['cleaned_data']
+                    st.session_state['original_data'] = result['original_data']
+                    st.session_state['keywords'] = result['keywords']
+                    st.session_state['run_id'] += 1
+
+                    status_indicator.update(label="✓ AI Pipeline Complete!", state="complete", expanded=False)
 
 # RENDER ANALYTICS IF PRE-COMPUTED STATE IS DETECTED
 if st.session_state['similarity_matrix'] is not None:
@@ -1079,20 +1086,8 @@ if st.session_state['similarity_matrix'] is not None:
                     all_group_kws.extend(item_keywords[node_idx])
                 unique_group_kws = list(set(all_group_kws))[:5]
                 
-                badge_elements = "".join([f'<span class="keyword-badge">#{kw}</span>' for kw in unique_group_kws])
-                group_items_html = "".join([f'<div class="group-item">• {original_data[i]}</div>' for i in group])
-                
-                render_html(f"""
-                <div class="group-card">
-                    <div class="group-title">
-                        <span style="color:#6366F1;">📦</span> Group {idx+1} <span style="font-size:0.8rem; font-weight:400; color:#64748B; margin-left:10px;">({len(group)} matching items)</span>
-                    </div>
-                    {group_items_html}
-                    <div class="badge-container">
-                        {badge_elements}
-                    </div>
-                </div>
-                """)
+                group_items = [original_data[i] for i in group]
+                render_html(build_cluster_card_html(idx + 1, group_items, unique_group_kws))
                 
     # TAB 2: SIMILARITY NETWORK GRAPH
     with tab2:
@@ -1117,12 +1112,10 @@ if st.session_state['similarity_matrix'] is not None:
         # Select Graph Height dynamically based on maximize checkbox
         graph_height = 700 if expand_graph else 520
         
-        # Re-generate Graph HTML using dynamic settings
-        graph_file = create_graph(original_data, similarity_matrix, threshold, height=graph_height)
+        # Re-generate Graph HTML in memory using dynamic settings
+        graph_html = create_graph(original_data, similarity_matrix, threshold, height=graph_height)
         
         # Inject custom styles/fonts inside the iframe for cohesive design
-        with open(graph_file, "r", encoding="utf-8") as f:
-            graph_html = f.read()
         font_link = '<link href="https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;500;600;700&display=swap" rel="stylesheet">'
         graph_html = graph_html.replace("</head>", f"{font_link}</head>")
         
@@ -1153,21 +1146,17 @@ if st.session_state['similarity_matrix'] is not None:
                     badge_style = "badge-low"
                     level_text = "LOW"
                     
-                render_html(f"""
-                <div class="match-card">
-                    <div class="match-header">
-                        <span style="font-weight:600; color:#818CF8; font-size:0.95rem;">Match #{idx+1}</span>
-                        <span class="match-badge {badge_style}">{level_text} ({score:.2f})</span>
-                    </div>
-                    <div class="match-text-container">
-                        <div style="margin-bottom:0.4rem;"><strong style="color:#64748B;">A:</strong> {original_data[i]}</div>
-                        <div><strong style="color:#64748B;">B:</strong> {original_data[j]}</div>
-                        <div style="margin-top:0.8rem; font-size:0.85rem; color:#64748B;">
-                            <strong style="color:#94A3B8;">Overlap terms:</strong> <span style="color:#94A3B8;">{common_str}</span>
-                        </div>
-                    </div>
-                </div>
-                """)
+                render_html(
+                    build_match_card_html(
+                        match_number=idx + 1,
+                        badge_style=badge_style,
+                        level_text=level_text,
+                        score=score,
+                        record_a=original_data[i],
+                        record_b=original_data[j],
+                        common_terms=common_str,
+                    )
+                )
                 
     # TAB 4: COSINE MATRIX HEATMAP
     with tab4:
