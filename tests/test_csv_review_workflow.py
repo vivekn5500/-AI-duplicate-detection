@@ -344,16 +344,18 @@ class TestLiveAppCsvReviewWorkflow(unittest.TestCase):
 
                 self.assertEqual(list(at.exception), [])
                 self.assertEqual(at.session_state["active_page"], "Analysis Results")
-                # Workflow tabs: Overview, Confirmed Duplicates, Unique Records, Needs Review
-                self.assertEqual(len(at.tabs), 4)
+                # Workflow tabs: Confirmed Duplicates, Unique Records, Potential Matches, Critical Differences, Downloads
+                self.assertEqual(len(at.tabs), 5)
                 md = "\n".join(m.value for m in at.markdown)
+                self.assertIn("Your analysis results", md)
                 self.assertIn("0 of 1</strong> duplicate group(s) resolved", md)
                 self.assertIn("<strong>3</strong> total decision(s) remaining", md)
                 self.assertIn("Duplicate Group #1 (3 records)", md)
                 self.assertIn("Record #1", md)
                 self.assertIn("Record #2", md)
                 self.assertIn("Record #3", md)
-                self.assertIn("Unique Records (Retained by Default)", md)
+                self.assertIn("Unique Records", md)
+                self.assertIn("Records without a confirmed duplicate match.", md)
                 self.assertIn("Database schema migration", md)
                 self.assertIn("Potential Match #1", md)
                 self.assertIn("Critical Difference #1", md)

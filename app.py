@@ -628,6 +628,72 @@ st.markdown("""
         margin: 0 !important;
     }
 
+    /* Compact Results Overview Grid (T-21B.1) */
+    .overview-grid {
+        display: grid;
+        grid-template-columns: repeat(auto-fit, minmax(175px, 1fr));
+        gap: 0.75rem;
+        margin: 0.75rem 0 0.85rem 0;
+    }
+    .overview-tile {
+        background: #FFFFFF;
+        border: 1px solid #E5E3DC;
+        border-radius: 10px;
+        padding: 0.85rem 1rem;
+        box-shadow: 0 1px 2px rgba(15, 23, 42, 0.03);
+    }
+    .overview-tile-accent {
+        border-top: 3px solid #1D4ED8;
+    }
+    .overview-value {
+        font-size: 1.6rem;
+        font-weight: 700;
+        line-height: 1.15;
+        color: #0F172A;
+        margin-bottom: 0.2rem;
+        letter-spacing: -0.02em;
+    }
+    .overview-label {
+        font-size: 0.82rem;
+        font-weight: 600;
+        color: #1E293B;
+    }
+    .overview-desc {
+        font-size: 0.75rem;
+        color: #64748B;
+        line-height: 1.35;
+        margin-top: 0.22rem;
+    }
+    .review-progress-bar-wrap {
+        background: #FFFFFF;
+        border: 1px solid #E5E3DC;
+        border-radius: 10px;
+        padding: 0.8rem 1rem;
+        margin-bottom: 1rem;
+    }
+    .review-progress-meta {
+        display: flex;
+        flex-wrap: wrap;
+        justify-content: space-between;
+        align-items: center;
+        gap: 0.5rem 1rem;
+        font-size: 0.85rem;
+        color: #334155;
+        margin-bottom: 0.45rem;
+    }
+    .review-progress-track {
+        width: 100%;
+        height: 6px;
+        background: #E8E5DC;
+        border-radius: 999px;
+        overflow: hidden;
+    }
+    .review-progress-fill {
+        height: 100%;
+        background: #1D4ED8;
+        border-radius: 999px;
+    }
+
     /* Results KPI Cards */
     .kpi-container {
         display: grid;
@@ -1639,7 +1705,7 @@ def _render_csv_side_by_side_rows(rows, headers, row_status_fn=None, action_butt
 
 
 def _render_csv_review_workflow(ctx):
-    """Render the plain-language CSV review workflow: Overview -> Confirmed -> Unique -> Needs Review."""
+    """Render T-21B.1 overview, 5-section navigation, T-20B review UI, and T-20C exports."""
     csv_dataset = ctx["csv_dataset"]
     decisions_state = _get_csv_review_decisions()
     run_id = int(st.session_state.get("run_id", 0))
@@ -1657,6 +1723,87 @@ def _render_csv_review_workflow(ctx):
     )
     progress = compute_review_progress(review_plan, decisions_state)
     row_number_by_idx = {row.row_index: row.record_number for row in csv_dataset.rows}
+
+    confirmed_group_count = len(review_plan.confirmed_groups)
+    confirmed_record_count = len(review_plan.confirmed_row_indices)
+    unique_record_count = len(review_plan.unique_row_indices)
+    potential_pair_count = len(review_plan.potential_matches)
+    critical_alert_count = len(review_plan.critical_differences)
+    unanalyzed_count = len(review_plan.unanalyzed_row_indices)
+
+    total_records_subtext = f"{csv_dataset.column_count} column(s) preserved unchanged"
+    if unanalyzed_count > 0:
+        total_records_subtext = (
+            f"{csv_dataset.total_rows - unanalyzed_count} with text to compare "
+            f"&middot; {unanalyzed_count} blank first cell"
+        )
+
+    groups_subtext = (
+        f"{confirmed_record_count} record(s) across {confirmed_group_count} group(s)"
+        if confirmed_group_count > 0
+        else "0 individual records in duplicate groups"
+    )
+
+    if progress.total_decisions_required > 0:
+        progress_pct = int(round((progress.resolved_decisions / progress.total_decisions_required) * 100))
+        progress_status_line = (
+            f"{progress.resolved_decisions} of {progress.total_decisions_required} item(s) decided "
+            f"&middot; {progress.remaining_decisions} pending"
+        )
+    else:
+        progress_pct = 100
+        progress_status_line = "0 items require a decision"
+
+    render_html(
+        f"""
+        <div class="overview-grid">
+            <div class="overview-tile overview-tile-accent">
+                <div class="overview-value">{csv_dataset.total_rows}</div>
+                <div class="overview-label">Total Original Records</div>
+                <div class="overview-desc">{total_records_subtext}</div>
+            </div>
+            <div class="overview-tile">
+                <div class="overview-value">{confirmed_group_count}</div>
+                <div class="overview-label">Confirmed Duplicate Groups</div>
+                <div class="overview-desc">{groups_subtext}</div>
+            </div>
+            <div class="overview-tile">
+                <div class="overview-value">{unique_record_count}</div>
+                <div class="overview-label">Unique Records</div>
+                <div class="overview-desc">Without a confirmed duplicate match</div>
+            </div>
+            <div class="overview-tile">
+                <div class="overview-value">{potential_pair_count}</div>
+                <div class="overview-label">Potential Matches</div>
+                <div class="overview-desc">Similar record pair(s) to confirm</div>
+            </div>
+            <div class="overview-tile">
+                <div class="overview-value">{critical_alert_count}</div>
+                <div class="overview-label">Critical Differences</div>
+                <div class="overview-desc">Pair alert(s) with conflicting values</div>
+            </div>
+            <div class="overview-tile overview-tile-accent">
+                <div class="overview-value">{progress.remaining_decisions}</div>
+                <div class="overview-label">Pending Decisions</div>
+                <div class="overview-desc">{progress.resolved_decisions} of {progress.total_decisions_required} item(s) completed</div>
+            </div>
+        </div>
+        <div class="review-progress-bar-wrap">
+            <div class="review-progress-meta">
+                <span>
+                    <strong>Items requiring a decision:</strong> {progress.total_decisions_required}
+                    ({progress.total_groups} group(s), {progress.total_potential_matches} match pair(s), {progress.total_critical_differences} difference alert(s))
+                    &middot; <strong>Completed:</strong> {progress.resolved_decisions}
+                    &middot; <strong>Pending:</strong> {progress.remaining_decisions}
+                </span>
+                <span><strong>{progress_pct}%</strong> ({progress_status_line})</span>
+            </div>
+            <div class="review-progress-track">
+                <div class="review-progress-fill" style="width: {progress_pct}%;"></div>
+            </div>
+        </div>
+        """
+    )
 
     if progress.total_decisions_required == 0:
         render_html(
@@ -1683,67 +1830,18 @@ def _render_csv_review_workflow(ctx):
             """
         )
 
-    tab_overview, tab_confirmed, tab_unique, tab_needs_review = st.tabs([
-        "Overview",
-        f"Confirmed Duplicates ({len(review_plan.confirmed_groups)})",
-        f"Unique Records ({len(review_plan.unique_row_indices)})",
-        f"Needs Review ({progress.total_review_items})",
+    tab_confirmed, tab_unique, tab_potential, tab_critical, tab_downloads = st.tabs([
+        f"Confirmed Duplicates ({confirmed_group_count})",
+        f"Unique Records ({unique_record_count})",
+        f"Potential Matches ({potential_pair_count})",
+        f"Critical Differences ({critical_alert_count})",
+        "Downloads (8)",
     ])
 
-    with tab_overview:
-        render_html(
-            f"""
-            <div class="kpi-container">
-                <div class="kpi-card kpi-card-blue">
-                    <div class="kpi-value">{csv_dataset.total_rows}</div>
-                    <div class="kpi-label">Original CSV Rows</div>
-                    <div class="kpi-subtext">{csv_dataset.column_count} column(s) preserved verbatim</div>
-                </div>
-                <div class="kpi-card kpi-card-green">
-                    <div class="kpi-value">{progress.resolved_groups} / {progress.total_groups}</div>
-                    <div class="kpi-label">Duplicate Groups Resolved</div>
-                    <div class="kpi-subtext">{progress.remaining_groups} group(s) remaining</div>
-                </div>
-                <div class="kpi-card kpi-card-blue">
-                    <div class="kpi-value">{len(review_plan.unique_row_indices)}</div>
-                    <div class="kpi-label">Unique Records</div>
-                    <div class="kpi-subtext">Retained automatically by default</div>
-                </div>
-                <div class="kpi-card kpi-card-review">
-                    <div class="kpi-value">{progress.remaining_decisions}</div>
-                    <div class="kpi-label">Decisions Remaining</div>
-                    <div class="kpi-subtext">{progress.resolved_review_items} of {progress.total_review_items} review item(s) resolved</div>
-                </div>
-            </div>
-            """
-        )
-        render_html(
-            """
-            <div class="info-cards-grid">
-                <div class="soft-info-card">
-                    <h4>1. Confirmed Duplicates</h4>
-                    <p>Compare complete matching rows side by side and choose which record(s) to keep, keep all records, or mark a group as not duplicates.</p>
-                </div>
-                <div class="soft-info-card">
-                    <h4>2. Unique Records</h4>
-                    <p>Records with no duplicate matches or conflicts are shown separately and kept by default.</p>
-                </div>
-                <div class="soft-info-card">
-                    <h4>3. Needs Review</h4>
-                    <p>Borderline Potential Matches and blocked Critical Differences require your explicit decision before any action is taken.</p>
-                </div>
-                <div class="soft-info-card">
-                    <h4>4. Safe Original Data</h4>
-                    <p>Original CSV rows, columns, and record numbers remain untouched throughout review. Your decisions stay saved as you move between tabs or pages.</p>
-                </div>
-            </div>
-            """
-        )
-
     with tab_confirmed:
-        render_html("<h3 class='section-heading'>Confirmed Duplicate Groups</h3>")
+        render_html("<h3 class='section-heading'>Confirmed Duplicates</h3>")
         render_html(
-            f"<p class='section-desc'>{progress.resolved_groups} of {progress.total_groups} group(s) resolved ({progress.remaining_groups} remaining). Review complete original rows side by side and choose what to keep &mdash; nothing is selected or removed automatically.</p>"
+            f"<p class='section-desc'>Records identified as duplicates by the matching system. {progress.resolved_groups} of {progress.total_groups} group(s) resolved ({progress.remaining_groups} remaining).</p>"
         )
         if not review_plan.confirmed_groups:
             st.info("No confirmed duplicate groups were found in this CSV upload.")
@@ -1873,9 +1971,9 @@ def _render_csv_review_workflow(ctx):
                                 )
 
     with tab_unique:
-        render_html("<h3 class='section-heading'>Unique Records (Retained by Default)</h3>")
+        render_html("<h3 class='section-heading'>Unique Records</h3>")
         render_html(
-            "<p class='section-desc'>These original CSV rows had no duplicate matches or factual conflicts and are retained by default.</p>"
+            "<p class='section-desc'>Records without a confirmed duplicate match. These original CSV rows are retained by default.</p>"
         )
         if not review_plan.unique_row_indices:
             st.info("Every row in this CSV appeared in a duplicate group or review item.")
@@ -1904,13 +2002,11 @@ def _render_csv_review_workflow(ctx):
                     row_status_fn=lambda _r: ("Retained by default", "badge-low"),
                 )
 
-    with tab_needs_review:
-        render_html("<h3 class='section-heading'>Needs Review</h3>")
+    with tab_potential:
+        render_html("<h3 class='section-heading'>Potential Matches</h3>")
         render_html(
-            f"<p class='section-desc'>{progress.resolved_review_items} of {progress.total_review_items} review item(s) resolved ({progress.remaining_review_items} remaining). Borderline matches and factual conflicts are never merged or removed automatically.</p>"
+            "<p class='section-desc'>Records that look similar but need your confirmation.</p>"
         )
-
-        render_html("<h4 class='section-heading'>Potential Matches (Borderline Candidates)</h4>")
         if not review_plan.potential_matches:
             st.info("No borderline potential matches requiring review were detected.")
         else:
@@ -1995,7 +2091,11 @@ def _render_csv_review_workflow(ctx):
                             args=(item.row_index_a, item.row_index_b, pot_key, pot_keep_key),
                         )
 
-        render_html("<h4 class='section-heading' style='margin-top:1rem;'>Critical Differences (Protected Conflicts)</h4>")
+    with tab_critical:
+        render_html("<h3 class='section-heading'>Critical Differences</h3>")
+        render_html(
+            "<p class='section-desc'>Similar records with important differences that need careful review.</p>"
+        )
         if not review_plan.critical_differences:
             st.success("No critical factual conflicts were flagged across similar records.")
         else:
@@ -2067,18 +2167,19 @@ def _render_csv_review_workflow(ctx):
                         args=(item.row_index_a, item.row_index_b, crit_key),
                     )
 
-    st.divider()
-    _render_csv_download_results_section(
-        ctx=ctx,
-        review_plan=review_plan,
-        decisions_state=decisions_state,
-        key_prefix="results_dl",
-    )
+    with tab_downloads:
+        _render_csv_download_results_section(
+            ctx=ctx,
+            review_plan=review_plan,
+            decisions_state=decisions_state,
+            key_prefix="results_dl",
+        )
 
 
 def _render_csv_download_results_section(ctx, review_plan, decisions_state, key_prefix="results_dl"):
     """Validate record-level reconciliation and render the 8 validated CSV downloads."""
     render_html("<h3 class='section-heading'>Download Results</h3>")
+    render_html("<p class='section-desc'>Download your cleaned data and analysis reports.</p>")
     try:
         bundle = generate_validated_csv_export_bundle(
             csv_dataset=ctx["csv_dataset"],
@@ -2711,8 +2812,8 @@ elif active_page == "Analysis Results":
             render_html(
                 f"""
                 <div class="page-hero" style="margin-bottom:0.4rem;">
-                    <h1>Analysis Results</h1>
-                    <p>Source: <strong>{clean_html_for_markdown(ctx['source_name'])}</strong> &middot; Sensitivity cutoff: {threshold:.2f}</p>
+                    <h1>Your analysis results</h1>
+                    <p>Here's what we found in your data. &middot; Source: <strong>{clean_html_for_markdown(ctx['source_name'])}</strong></p>
                 </div>
                 """
             )
