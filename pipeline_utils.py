@@ -203,14 +203,20 @@ def _compute_validated_similarity(embeddings, expected_count, similarity_fn):
 
 
 def _extract_keywords_safely(cleaned_data, keyword_fn):
-    """Extract keywords per record, isolating YAKE errors to empty lists."""
+    """Extract keywords per record, caching by unique cleaned text and isolating YAKE errors."""
     item_keywords = {}
+    keyword_cache = {}
     for idx, text in enumerate(cleaned_data):
+        if text in keyword_cache:
+            item_keywords[idx] = list(keyword_cache[text])
+            continue
         try:
             keywords = keyword_fn(text)
         except (ValueError, IndexError, ZeroDivisionError, RuntimeError):
             keywords = []
-        item_keywords[idx] = list(keywords) if keywords else []
+        normalized_keywords = list(keywords) if keywords else []
+        keyword_cache[text] = normalized_keywords
+        item_keywords[idx] = list(normalized_keywords)
     return item_keywords
 
 
@@ -225,9 +231,11 @@ def run_analysis_pipeline(
     progress_callback=None,
     batch_translate_fn=None,
 ):
-    """Execute translation, cleaning, deduplication, embeddings, similarity, and YAKE.
+    """Execute translation, cleaning, embedding, similarity, and YAKE preserving order.
 
     Rejects datasets exceeding max_records before any expensive processing runs.
+    Preserves every surviving input record (including exact duplicates) and tracks
+    their zero-based input positions in `record_indices`.
     """
     validate_records_for_analysis(records, max_records=max_records)
 
@@ -278,16 +286,14 @@ def run_analysis_pipeline(
 
     cleaned_data = []
     original_data = []
-    seen_pairs = set()
+    record_indices = []
 
-    for item, translated in translated_pairs:
+    for idx, (item, translated) in enumerate(translated_pairs):
         cleaned = clean_fn(translated)
         if cleaned:
-            pair = (item, cleaned)
-            if pair not in seen_pairs:
-                seen_pairs.add(pair)
-                cleaned_data.append(cleaned)
-                original_data.append(item)
+            cleaned_data.append(cleaned)
+            original_data.append(item)
+            record_indices.append(idx)
 
     if not cleaned_data:
         return {
@@ -295,11 +301,12 @@ def run_analysis_pipeline(
             "similarity_matrix": None,
             "cleaned_data": [],
             "original_data": [],
+            "record_indices": [],
             "keywords": {},
             "translation_summary": translation_summary,
         }
 
-    report("🧼 Cleaning duplicate nodes...")
+    report("🧼 Cleaning and normalizing input records...")
     report("🧠 Generating S-BERT neural embeddings (384-dimensional)...")
     embeddings = _generate_validated_embeddings(cleaned_data, encode_fn)
 
@@ -318,6 +325,7 @@ def run_analysis_pipeline(
         "similarity_matrix": similarity_matrix,
         "cleaned_data": cleaned_data,
         "original_data": original_data,
+        "record_indices": record_indices,
         "keywords": item_keywords,
         "translation_summary": translation_summary,
     }

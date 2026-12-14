@@ -150,8 +150,14 @@ class TestPipelineDefensiveValidation(unittest.TestCase):
         records = ["First text", "Second text", "First text"]
         translate_fn = Mock(side_effect=lambda x: x)
         clean_fn = Mock(side_effect=lambda x: x.lower())
-        encode_fn = Mock(return_value=[[1.0, 0.0], [0.0, 1.0]])
-        similarity_fn = Mock(return_value=[[1.0, 0.0], [0.0, 1.0]])
+        encode_fn = Mock(return_value=[[1.0, 0.0], [0.0, 1.0], [1.0, 0.0]])
+        similarity_fn = Mock(
+            return_value=[
+                [1.0, 0.0, 1.0],
+                [0.0, 1.0, 0.0],
+                [1.0, 0.0, 1.0],
+            ]
+        )
         keyword_fn = Mock(side_effect=lambda text: [text.split()[0]])
 
         result = run_analysis_pipeline(
@@ -163,11 +169,13 @@ class TestPipelineDefensiveValidation(unittest.TestCase):
             keyword_fn=keyword_fn,
         )
 
-        self.assertEqual(result["original_data"], ["First text", "Second text"])
-        self.assertEqual(result["cleaned_data"], ["first text", "second text"])
-        self.assertEqual(result["keywords"], {0: ["first"], 1: ["second"]})
+        self.assertEqual(result["original_data"], ["First text", "Second text", "First text"])
+        self.assertEqual(result["cleaned_data"], ["first text", "second text", "first text"])
+        self.assertEqual(result["record_indices"], [0, 1, 2])
+        self.assertEqual(result["keywords"], {0: ["first"], 1: ["second"], 2: ["first"]})
         self.assertEqual(translate_fn.call_count, 3)
-        encode_fn.assert_called_once_with(["first text", "second text"])
+        self.assertEqual(keyword_fn.call_count, 2)
+        encode_fn.assert_called_once_with(["first text", "second text", "first text"])
         similarity_fn.assert_called_once()
 
 

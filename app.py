@@ -47,6 +47,7 @@ def clear_analysis_state():
     st.session_state['similarity_matrix'] = None
     st.session_state['cleaned_data'] = None
     st.session_state['original_data'] = None
+    st.session_state['record_indices'] = None
     st.session_state['keywords'] = {}
     st.session_state['translation_summary'] = None
 
@@ -984,6 +985,8 @@ if 'cleaned_data' not in st.session_state:
     st.session_state['cleaned_data'] = None
 if 'original_data' not in st.session_state:
     st.session_state['original_data'] = None
+if 'record_indices' not in st.session_state:
+    st.session_state['record_indices'] = None
 if 'keywords' not in st.session_state:
     st.session_state['keywords'] = {}
 if 'translation_summary' not in st.session_state:
@@ -1036,6 +1039,7 @@ if run_pipeline:
                     st.session_state['similarity_matrix'] = result['similarity_matrix']
                     st.session_state['cleaned_data'] = result['cleaned_data']
                     st.session_state['original_data'] = result['original_data']
+                    st.session_state['record_indices'] = result.get('record_indices')
                     st.session_state['keywords'] = result['keywords']
                     st.session_state['translation_summary'] = translation_summary
                     st.session_state['run_id'] += 1
@@ -1048,6 +1052,14 @@ if st.session_state['similarity_matrix'] is not None:
     cleaned_data = st.session_state['cleaned_data']
     similarity_matrix = st.session_state['similarity_matrix']
     item_keywords = st.session_state['keywords']
+    raw_record_indices = st.session_state.get('record_indices')
+    if (
+        isinstance(raw_record_indices, list)
+        and len(raw_record_indices) == len(original_data)
+    ):
+        record_indices = raw_record_indices
+    else:
+        record_indices = list(range(len(original_data)))
     
     # 9. COMPUTE DYNAMIC CLUSTERS & METRICS AT SPECIFIED THRESHOLD
     groups = compute_connected_clusters(
@@ -1153,7 +1165,15 @@ if st.session_state['similarity_matrix'] is not None:
                 unique_group_kws = list(dict.fromkeys(all_group_kws))[:5]
                 
                 group_items = [original_data[i] for i in group]
-                render_html(build_cluster_card_html(idx + 1, group_items, unique_group_kws))
+                group_positions = [record_indices[i] + 1 for i in group]
+                render_html(
+                    build_cluster_card_html(
+                        idx + 1,
+                        group_items,
+                        unique_group_kws,
+                        item_positions=group_positions,
+                    )
+                )
                 
     # TAB 2: SIMILARITY NETWORK GRAPH
     with tab2:
@@ -1202,7 +1222,10 @@ if st.session_state['similarity_matrix'] is not None:
                 common_tokens = sorted(words1.intersection(words2))
                 common_str = ", ".join(common_tokens) if common_tokens else "None (Pure Semantic Match)"
                 
-                if score >= 0.9:
+                if original_data[i] == original_data[j]:
+                    badge_style = "badge-high"
+                    level_text = "EXACT DUPLICATE"
+                elif score >= 0.9:
                     badge_style = "badge-high"
                     level_text = "CRITICAL"
                 elif score >= 0.8:
@@ -1221,6 +1244,8 @@ if st.session_state['similarity_matrix'] is not None:
                         record_a=original_data[i],
                         record_b=original_data[j],
                         common_terms=common_str,
+                        pos_a=record_indices[i] + 1,
+                        pos_b=record_indices[j] + 1,
                     )
                 )
                 
@@ -1229,7 +1254,12 @@ if st.session_state['similarity_matrix'] is not None:
         render_html("<h3 style='color:#F8FAFC; margin-top:1.5rem; font-weight:700;'>Raw Cosine Similarity Matrix</h3>")
         render_html("<p style='color:#94A3B8; font-size:0.95rem; margin-bottom:1.5rem;'>Raw vectors representing exact cosine scores calculated between all parsed records.</p>")
         
-        matrix_labels = [f"Item {idx} ({text[:25]}...)" if len(text) > 25 else f"Item {idx} ({text})" for idx, text in enumerate(original_data)]
+        matrix_labels = [
+            f"Item {record_indices[idx] + 1} ({text[:25]}...)"
+            if len(text) > 25
+            else f"Item {record_indices[idx] + 1} ({text})"
+            for idx, text in enumerate(original_data)
+        ]
         df_matrix = pd.DataFrame(similarity_matrix, columns=matrix_labels, index=matrix_labels)
         
         # Display the formatted dataframe
