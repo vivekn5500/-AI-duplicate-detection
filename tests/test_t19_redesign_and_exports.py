@@ -204,11 +204,11 @@ class TestT19NavigationAndWorkflow(unittest.TestCase):
             at = AppTest.from_file(APP_PATH, default_timeout=30)
             at.run()
 
-            # 1) First screen matches T-19.2 heading, subtitle, zero sidebar, and 3 input choices
+            # 1) First screen matches T-21A heading, subtitle, zero sidebar, and 3 input choices
             first_md = "\n".join(m.value for m in at.markdown)
-            self.assertIn("Find and remove duplicate data", first_md)
+            self.assertIn("Find duplicate and similar records. Keep control of your data.", first_md)
             self.assertIn(
-                "Upload your files. Discover duplicate records and conflicting information. Download cleaner data.",
+                "Upload your files, review duplicate suggestions and conflicting information, then download your cleaned data.",
                 first_md,
             )
             self.assertEqual(len(at.sidebar.button), 0)

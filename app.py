@@ -150,6 +150,7 @@ _DEFAULTS = {
     "record_indices": None,
     "csv_dataset": None,
     "csv_review_decisions": create_empty_review_decisions(0),
+    "_analysis_in_progress": False,
     "keywords": {},
     "translation_summary": None,
     "_cached_graph_key": None,
@@ -294,43 +295,71 @@ st.markdown("""
     /* Central Hero & Upload Card */
     .hero-centered {
         text-align: center;
-        max-width: 720px;
-        margin: 0 auto 1.15rem auto;
+        max-width: 760px;
+        margin: 0 auto 1.25rem auto;
     }
     .hero-centered h1 {
-        font-size: 2.1rem !important;
+        font-size: 2.05rem !important;
         font-weight: 700 !important;
         color: #0F172A !important;
         letter-spacing: -0.03em !important;
-        line-height: 1.18 !important;
-        margin: 0 0 0.45rem 0 !important;
+        line-height: 1.2 !important;
+        margin: 0 0 0.5rem 0 !important;
     }
     .hero-centered p {
         font-size: 1rem !important;
-        color: #475569 !important;
-        line-height: 1.5 !important;
+        color: #334155 !important;
+        line-height: 1.55 !important;
         margin: 0 auto !important;
+        max-width: 660px;
+    }
+    .hero-trust-row {
+        display: flex;
+        flex-wrap: wrap;
+        justify-content: center;
+        align-items: center;
+        gap: 0.4rem 1rem;
+        margin-top: 0.65rem;
+        font-size: 0.82rem;
+        color: #475569;
+        font-weight: 500;
+    }
+    .hero-trust-item {
+        display: inline-flex;
+        align-items: center;
+        gap: 0.35rem;
+    }
+    .hero-trust-dot {
+        width: 6px;
+        height: 6px;
+        border-radius: 50%;
+        background: #15803D;
+        display: inline-block;
     }
     .hero-flow-line {
         display: inline-flex;
         align-items: center;
         flex-wrap: wrap;
         justify-content: center;
-        gap: 0.45rem;
-        margin-top: 0.7rem;
-        padding: 0.3rem 0.85rem;
+        gap: 0.5rem;
+        margin-top: 0.8rem;
+        padding: 0.36rem 0.95rem;
         background: #FFFFFF;
         border: 1px solid #E6E4DD;
         border-radius: 999px;
-        font-size: 0.76rem;
+        font-size: 0.78rem;
         font-weight: 600;
         color: #475569;
     }
     .hero-flow-active {
         color: #1D4ED8;
+        background: #EFF6FF;
+        padding: 0.14rem 0.55rem;
+        border-radius: 999px;
+        border: 1px solid #BFDBFE;
     }
     .hero-flow-sep {
-        color: #CBD5E1;
+        color: #94A3B8;
     }
 
     .st-key-central_upload_card {
@@ -339,8 +368,66 @@ st.markdown("""
         background-color: #FFFFFF !important;
         border: 1px solid #E5E3DC !important;
         border-radius: 16px !important;
-        padding: 1.35rem 1.65rem 1.45rem 1.65rem !important;
+        padding: 1.45rem 1.75rem 1.55rem 1.75rem !important;
         box-shadow: 0 6px 24px rgba(15, 23, 42, 0.05) !important;
+    }
+    .upload-section-label {
+        font-size: 0.86rem;
+        font-weight: 600;
+        color: #0F172A;
+        margin: 0.45rem 0 0.25rem 0;
+    }
+    .upload-section-sub {
+        font-size: 0.8rem;
+        color: #475569;
+        margin: 0 0 0.45rem 0;
+    }
+    .csv-explain-box {
+        background: #F8FAFC;
+        border: 1px solid #E2E8F0;
+        border-radius: 10px;
+        padding: 0.72rem 0.95rem;
+        margin: 0.45rem 0 0.65rem 0;
+        font-size: 0.83rem;
+        color: #334155;
+        line-height: 1.5;
+    }
+    .csv-explain-title {
+        font-weight: 600;
+        color: #0F172A;
+        margin-bottom: 0.2rem;
+    }
+    .csv-explain-tip {
+        margin-top: 0.3rem;
+        color: #1E3A8A;
+        font-size: 0.81rem;
+    }
+    .csv-explain-meta {
+        margin-top: 0.25rem;
+        color: #64748B;
+        font-size: 0.77rem;
+    }
+    .action-context-note {
+        background: #F8FAFC;
+        border: 1px solid #E2E8F0;
+        border-radius: 9px;
+        padding: 0.55rem 0.85rem;
+        font-size: 0.82rem;
+        color: #334155;
+        line-height: 1.45;
+        margin: 0.45rem 0 0.55rem 0;
+    }
+    .action-context-note-warn {
+        background: #FFFBEB;
+        border-color: #FDE68A;
+        color: #92400E;
+    }
+    .action-after-note {
+        text-align: center;
+        font-size: 0.79rem;
+        color: #475569;
+        line-height: 1.45;
+        margin: 0.45rem 0 0.35rem 0;
     }
 
     /* Input Mode Selector inside Central Card */
@@ -2220,10 +2307,13 @@ def _sync_home_settings():
 
 def _queue_find_duplicates():
     """Snapshot current inputs before page transition and mark analysis pending."""
+    if st.session_state.get("_analysis_in_progress", False):
+        return
     channel = st.session_state.get("_w_input_channel", st.session_state["input_channel"])
     st.session_state["input_channel"] = channel
     if "_w_manual_text" in st.session_state:
         st.session_state["manual_input_text"] = st.session_state["_w_manual_text"]
+    st.session_state["_analysis_in_progress"] = True
     st.session_state["_pending_run"] = True
     st.session_state["_pending_channel"] = channel
     st.session_state["_pending_manual_text"] = st.session_state["manual_input_text"]
@@ -2364,59 +2454,62 @@ def _render_top_navbar():
 # Handle queued Find Duplicates execution before rendering navigation/workspace
 _pending_feedback = None
 if st.session_state.pop("_pending_run", False):
-    _pend_channel = st.session_state.pop("_pending_channel", "CSV Spreadsheet")
-    _pend_records = []
-    _pend_csv_dataset = None
-    _pend_source = "Manual Text Input"
-    _pend_err = None
-
-    if _pend_channel == "Manual Text":
-        user_input = st.session_state.pop("_pending_manual_text", "")
+    try:
+        _pend_channel = st.session_state.pop("_pending_channel", "CSV Spreadsheet")
+        _pend_records = []
+        _pend_csv_dataset = None
         _pend_source = "Manual Text Input"
-        if user_input:
-            try:
-                _pend_records = parse_manual_records(user_input)
-            except UploadValidationError as exc:
-                _pend_err = f"Validation error: {exc}"
-    elif _pend_channel == "CSV Spreadsheet":
-        _csv_file = st.session_state.pop("_pending_csv_file", None)
-        if _csv_file is not None:
-            _pend_source = getattr(_csv_file, "name", "Uploaded CSV")
-            try:
-                raw_bytes = read_uploaded_file_bytes(_csv_file, "CSV")
-                _pend_csv_dataset = parse_csv_bytes_with_dataset(raw_bytes)
-                _pend_records = list(_pend_csv_dataset.records)
-            except UploadValidationError as exc:
-                _pend_err = f"Unable to read CSV: {exc}"
-    elif _pend_channel == "PDF Document":
-        _pdf_file = st.session_state.pop("_pending_pdf_file", None)
-        if _pdf_file is not None:
-            _pend_source = getattr(_pdf_file, "name", "Uploaded PDF")
-            try:
-                raw_bytes = read_uploaded_file_bytes(_pdf_file, "PDF")
-                _pend_records = parse_pdf_bytes(raw_bytes)
-            except UploadValidationError as exc:
-                _pend_err = f"Unable to read PDF: {exc}"
+        _pend_err = None
 
-    if _pend_err:
-        clear_analysis_state()
-        _pending_feedback = ("error", _pend_err)
-    elif not _pend_records:
-        clear_analysis_state()
-        _pending_feedback = (
-            "warning",
-            "No records to analyze yet. Upload a CSV or PDF file, or switch to Manual Text.",
-        )
-    else:
-        succeeded = _execute_pipeline_for_records(
-            _pend_records,
-            source_name=_pend_source,
-            allow_external_translation=bool(st.session_state["allow_external_translation"]),
-            csv_dataset=_pend_csv_dataset,
-        )
-        if succeeded:
-            st.session_state["active_page"] = "Analysis Results"
-            st.rerun()
+        if _pend_channel == "Manual Text":
+            user_input = st.session_state.pop("_pending_manual_text", "")
+            _pend_source = "Manual Text Input"
+            if user_input:
+                try:
+                    _pend_records = parse_manual_records(user_input)
+                except UploadValidationError as exc:
+                    _pend_err = f"Validation error: {exc} Please adjust your text lines and try again."
+        elif _pend_channel == "CSV Spreadsheet":
+            _csv_file = st.session_state.pop("_pending_csv_file", None)
+            if _csv_file is not None:
+                _pend_source = getattr(_csv_file, "name", "Uploaded CSV")
+                try:
+                    raw_bytes = read_uploaded_file_bytes(_csv_file, "CSV")
+                    _pend_csv_dataset = parse_csv_bytes_with_dataset(raw_bytes)
+                    _pend_records = list(_pend_csv_dataset.records)
+                except UploadValidationError as exc:
+                    _pend_err = f"Unable to read CSV: {exc} Please upload a valid UTF-8 .csv file and try again."
+        elif _pend_channel == "PDF Document":
+            _pdf_file = st.session_state.pop("_pending_pdf_file", None)
+            if _pdf_file is not None:
+                _pend_source = getattr(_pdf_file, "name", "Uploaded PDF")
+                try:
+                    raw_bytes = read_uploaded_file_bytes(_pdf_file, "PDF")
+                    _pend_records = parse_pdf_bytes(raw_bytes)
+                except UploadValidationError as exc:
+                    _pend_err = f"Unable to read PDF: {exc} Please upload a searchable text PDF and try again."
+
+        if _pend_err:
+            clear_analysis_state()
+            _pending_feedback = ("error", _pend_err)
+        elif not _pend_records:
+            clear_analysis_state()
+            _pending_feedback = (
+                "warning",
+                "No records to analyze yet. Upload a valid CSV or PDF file, or enter text lines in Manual Text.",
+            )
+        else:
+            succeeded = _execute_pipeline_for_records(
+                _pend_records,
+                source_name=_pend_source,
+                allow_external_translation=bool(st.session_state["allow_external_translation"]),
+                csv_dataset=_pend_csv_dataset,
+            )
+            if succeeded:
+                st.session_state["active_page"] = "Analysis Results"
+                st.rerun()
+    finally:
+        st.session_state["_analysis_in_progress"] = False
 
 
 # 6. SLIM TOP NAVIGATION BAR
@@ -2430,8 +2523,13 @@ if active_page == "Find Duplicates":
   with st.container(key="page_find_duplicates"):
     render_html("""
     <div class="hero-centered">
-        <h1>Find and remove duplicate data</h1>
-        <p>Upload your files. Discover duplicate records and conflicting information. Download cleaner data.</p>
+        <h1>Find duplicate and similar records. Keep control of your data.</h1>
+        <p>Upload your files, review duplicate suggestions and conflicting information, then download your cleaned data.</p>
+        <div class="hero-trust-row">
+            <span class="hero-trust-item"><span class="hero-trust-dot"></span> Original data is preserved</span>
+            <span class="hero-trust-item"><span class="hero-trust-dot"></span> You control retention decisions</span>
+            <span class="hero-trust-item"><span class="hero-trust-dot"></span> Download cleaned CSV &amp; audit reports</span>
+        </div>
         <div class="hero-flow-line">
             <span class="hero-flow-active">1. Upload Data</span>
             <span class="hero-flow-sep">&rarr;</span>
@@ -2443,6 +2541,20 @@ if active_page == "Find Duplicates":
         </div>
     </div>
     """)
+
+    if st.session_state.get("similarity_matrix") is not None:
+        _res_cols = st.columns([2.2, 1.0], gap="medium", vertical_alignment="center")
+        with _res_cols[0]:
+            st.info("Previous analysis results are available. You can continue reviewing them or upload new data below.")
+        with _res_cols[1]:
+            st.button(
+                "View Current Results →",
+                type="secondary",
+                key="home_view_current_results",
+                width="stretch",
+                on_click=_set_page,
+                args=("Analysis Results",),
+            )
 
     with st.container(border=True, key="central_upload_card"):
         current_channel = st.session_state.get("input_channel", "CSV Spreadsheet")
@@ -2461,11 +2573,16 @@ if active_page == "Find Duplicates":
         st.session_state["input_channel"] = option
 
         data = []
+        csv_dataset = None
         input_validation_error = False
         current_source_name = "Manual Text Input"
         max_mb = MAX_UPLOAD_SIZE_BYTES // (1024 * 1024)
 
         if option == "CSV Spreadsheet":
+            render_html(
+                '<div class="upload-section-label">Upload your CSV file</div>'
+                '<div class="upload-section-sub">Drag and drop a .csv file below or click Browse files. Drop a new file to replace or click &times; to remove.</div>'
+            )
             file = st.file_uploader(
                 "Upload CSV Spreadsheet",
                 type=["csv"],
@@ -2475,8 +2592,11 @@ if active_page == "Find Duplicates":
             )
             render_html(
                 f"""
-                <div class="csv-limit-note">
-                    <strong>CSV format:</strong> Single UTF-8 .csv file up to {max_mb} MB and {MAX_RECORDS:,} rows. Only the first column is currently analysed.
+                <div class="csv-explain-box">
+                    <div class="csv-explain-title">How your CSV is analysed</div>
+                    <div>DupDetector compares text in the first column to identify duplicate and similar records. All other columns are preserved in your results and downloaded files.</div>
+                    <div class="csv-explain-tip"><strong>Tip:</strong> Put the text you want to compare in the first column, such as product descriptions, customer names or transaction details.</div>
+                    <div class="csv-explain-meta">Accepted format: UTF-8 .csv up to {max_mb} MB and {MAX_RECORDS:,} matched records.</div>
                 </div>
                 """
             )
@@ -2496,17 +2616,26 @@ if active_page == "Find Duplicates":
                             </div>
                             <div class="file-meta-row">
                                 <span>Size: <strong>{html.escape(size_label)}</strong></span>
-                                <span>Records: <strong>{len(data)} record(s) ready</strong></span>
+                                <span>Rows: <strong>{len(data)} record(s) ready</strong> ({csv_dataset.total_rows} total row(s))</span>
+                                <span>Columns: <strong>{csv_dataset.column_count} column(s)</strong></span>
                             </div>
                         </div>
                         """
                     )
                 except UploadValidationError as exc:
                     data = []
+                    csv_dataset = None
                     input_validation_error = True
-                    st.error(f"Unable to read CSV: {exc}")
+                    st.error(
+                        f"Unable to read CSV ({current_source_name}): {exc} "
+                        "Please upload a valid UTF-8 .csv file or remove the file above."
+                    )
 
         elif option == "PDF Document":
+            render_html(
+                '<div class="upload-section-label">Upload your searchable PDF</div>'
+                '<div class="upload-section-sub">Drag and drop a .pdf file below or click Browse files. Drop a new file to replace or click &times; to remove.</div>'
+            )
             file = st.file_uploader(
                 "Upload Searchable PDF",
                 type=["pdf"],
@@ -2517,7 +2646,7 @@ if active_page == "Find Duplicates":
             render_html(
                 f"""
                 <div class="pdf-limit-note">
-                    <strong>Searchable PDFs only:</strong> Up to {max_mb} MB, {MAX_PDF_PAGES} pages, and {MAX_RECORDS:,} extracted lines. Scanned or image-only PDFs without selectable text are not supported.
+                    <strong>Searchable PDFs only:</strong> Up to {max_mb} MB, {MAX_PDF_PAGES} pages, and {MAX_RECORDS:,} extracted lines. Scanned or image-only PDFs without selectable text are not supported because OCR is not implemented.
                 </div>
                 """
             )
@@ -2545,9 +2674,16 @@ if active_page == "Find Duplicates":
                 except UploadValidationError as exc:
                     data = []
                     input_validation_error = True
-                    st.error(f"Unable to read PDF: {exc}")
+                    st.error(
+                        f"Unable to read PDF ({current_source_name}): {exc} "
+                        "Please upload a searchable text PDF or remove the file above."
+                    )
 
         elif option == "Manual Text":
+            render_html(
+                '<div class="upload-section-label">Enter or paste records</div>'
+                '<div class="upload-section-sub">Type or paste one record per line below. Each non-empty line is compared as a separate record.</div>'
+            )
             user_input = st.text_area(
                 "Records Input",
                 value=st.session_state["manual_input_text"],
@@ -2565,7 +2701,7 @@ if active_page == "Find Duplicates":
                 except UploadValidationError as exc:
                     data = []
                     input_validation_error = True
-                    st.error(f"Validation error: {exc}")
+                    st.error(f"Validation error: {exc} Please reduce the line count and try again.")
             render_html(
                 f"""
                 <div class="manual-count-row">
@@ -2583,10 +2719,18 @@ if active_page == "Find Duplicates":
                 st.error(msg)
 
         if data and not input_validation_error and option in ("CSV Spreadsheet", "PDF Document"):
-            preview_rows = "".join(
-                f'<div class="preview-line"><strong>#{idx + 1}:</strong> {html.escape(item[:140])}</div>'
-                for idx, item in enumerate(data[:4])
-            )
+            if option == "CSV Spreadsheet" and csv_dataset is not None:
+                preview_rows = "".join(
+                    f'<div class="preview-line"><strong>#{idx + 1}:</strong> {html.escape(item[:140])}</div>'
+                    for idx, item in enumerate(data[:4])
+                )
+                preview_badge = f"{len(data)} record(s) &middot; {csv_dataset.column_count} col(s)"
+            else:
+                preview_rows = "".join(
+                    f'<div class="preview-line"><strong>#{idx + 1}:</strong> {html.escape(item[:140])}</div>'
+                    for idx, item in enumerate(data[:4])
+                )
+                preview_badge = f"{len(data)} record(s)"
             more_note = (
                 f'<div style="font-size:0.75rem; color:#64748B; margin-top:4px;">Showing first 4 of {len(data)} records.</div>'
                 if len(data) > 4
@@ -2597,7 +2741,7 @@ if active_page == "Find Duplicates":
                 <div class="preview-card">
                     <div class="preview-header">
                         <strong style="font-size:0.84rem; color:#0F172A;">Record Preview</strong>
-                        <span class="preview-count-badge">{len(data)} record(s)</span>
+                        <span class="preview-count-badge">{preview_badge}</span>
                     </div>
                     {preview_rows}
                     {more_note}
@@ -2605,12 +2749,36 @@ if active_page == "Find Duplicates":
                 """
             )
 
+        if input_validation_error:
+            render_html(
+                '<div class="action-context-note action-context-note-warn">'
+                '<strong>Action required:</strong> Fix or replace the invalid input above before running duplicate detection.'
+                '</div>'
+            )
+        elif not data:
+            _missing_msg = (
+                "Upload a CSV file above to enable duplicate detection."
+                if option == "CSV Spreadsheet"
+                else "Upload a searchable PDF file above to enable duplicate detection."
+                if option == "PDF Document"
+                else "Enter at least one line of text above to enable duplicate detection."
+            )
+            render_html(
+                f'<div class="action-context-note">{html.escape(_missing_msg)}</div>'
+            )
+
         st.button(
             "Find Duplicates",
             type="primary",
             key="run_find_duplicates_btn",
             width="stretch",
+            disabled=bool(st.session_state.get("_analysis_in_progress", False)),
             on_click=_queue_find_duplicates,
+        )
+        render_html(
+            '<div class="action-after-note">'
+            'After clicking <strong>Find Duplicates</strong>, DupDetector analyses your records locally and opens the review workspace—nothing is modified or removed automatically.'
+            '</div>'
         )
 
         with st.expander("Advanced Settings — Threshold & Privacy", expanded=False):

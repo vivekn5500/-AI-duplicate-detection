@@ -319,7 +319,8 @@ class TestAppUploadIntegrationWiring(unittest.TestCase):
                 at_csv = AppTest.from_file(str(REPO_ROOT / "app.py"), default_timeout=30)
                 at_csv.run()
                 csv_md = "\n".join(m.value for m in at_csv.markdown)
-                self.assertIn("Only the first column is currently analysed", csv_md)
+                self.assertIn("How your CSV is analysed", csv_md)
+                self.assertIn("compares text in the first column", csv_md)
                 self.assertTrue(any("10 MB" in err.value for err in at_csv.error))
 
             with patch("streamlit.file_uploader", return_value=oversized_pdf):
