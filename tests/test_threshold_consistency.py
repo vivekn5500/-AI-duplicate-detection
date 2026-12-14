@@ -320,21 +320,25 @@ class TestAppThresholdSliderAndUiConsistency(unittest.TestCase):
             at = AppTest.from_file(str(APP_PATH), default_timeout=30)
             at.run()
 
-            slider = at.sidebar.slider[0]
+            next(b for b in at.sidebar.button if b.label == "Advanced Settings").click()
+            at.run()
+            slider = at.slider[0]
             self.assertEqual(slider.min, 0.0)
             self.assertEqual(slider.max, 1.0)
             self.assertEqual(slider.value, 0.75)
             self.assertEqual(slider.step, 0.05)
 
-            at.sidebar.text_area[0].set_value(records_text)
-            at.sidebar.button[0].click()
+            next(b for b in at.sidebar.button if b.label == "Find Duplicates").click()
+            at.run()
+            at.text_area[0].set_value(records_text)
+            at.button[0].click()
             at.run()
             self.assertEqual(list(at.exception), [])
 
             # Check UI copy aligns with >= at default 0.75
             md_075 = "\n".join(m.value for m in at.markdown)
-            self.assertIn("Similar Matches (&ge; 0.75)", md_075)
-            self.assertIn("at or above the set cutoff parameter (Score &ge; 0.75)", md_075)
+            self.assertIn("In 1 duplicate group(s) (&ge; 0.75)", md_075)
+            self.assertIn("at or above your matching threshold (0.75)", md_075)
             self.assertIn("Semantic Link (Score &ge; Threshold)", md_075)
             self.assertIn("CONFIRMED DUPLICATE (1.00)", md_075)
             self.assertIn("Exact Match", md_075)
@@ -349,7 +353,11 @@ class TestAppThresholdSliderAndUiConsistency(unittest.TestCase):
             sim = at.session_state["similarity_matrix"]
             for threshold_val in (0.75, 0.80, 0.90, 1.00, 0.00):
                 with self.subTest(threshold=threshold_val):
-                    at.sidebar.slider[0].set_value(threshold_val)
+                    next(b for b in at.sidebar.button if b.label == "Advanced Settings").click()
+                    at.run()
+                    at.slider[0].set_value(threshold_val)
+                    at.run()
+                    next(b for b in at.sidebar.button if b.label == "Analysis Results").click()
                     at.run()
                     self.assertEqual(list(at.exception), [])
                     md = "\n".join(m.value for m in at.markdown)
@@ -357,9 +365,8 @@ class TestAppThresholdSliderAndUiConsistency(unittest.TestCase):
                     expected_pairs = extract_threshold_pairs(sim, threshold_val)
                     expected_clusters = compute_connected_clusters(sim, threshold_val)
 
-                    self.assertIn(f"Similar Matches (&ge; {threshold_val:.2f})", md)
+                    self.assertIn(f"In {len(expected_clusters)} duplicate group(s) (&ge; {threshold_val:.2f})", md)
                     self.assertIn(f'<div class="kpi-value">{len(expected_pairs)}</div>', md)
-                    self.assertIn(f'<div class="kpi-value">{len(expected_clusters)}</div>', md)
 
                     if threshold_val == 1.00:
                         # Only (0,1), (0,2), (1,2) have score 1.00: 1 Exact Match and 2 Strength: High

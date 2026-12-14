@@ -391,7 +391,9 @@ class TestStreamlitConsentAndFailureReporting(unittest.TestCase):
             at = AppTest.from_file(APP_PATH, default_timeout=30)
             at.run()
 
-            checkboxes = at.sidebar.get("checkbox")
+            next(b for b in at.sidebar.button if b.label == "Advanced Settings").click()
+            at.run()
+            checkboxes = at.get("checkbox")
             self.assertEqual(len(checkboxes), 1)
             self.assertEqual(
                 checkboxes[0].label,
@@ -399,14 +401,16 @@ class TestStreamlitConsentAndFailureReporting(unittest.TestCase):
             )
             self.assertFalse(checkboxes[0].value)
 
-            sidebar_captions = "\n".join(c.value for c in at.sidebar.get("caption"))
-            self.assertIn("Google Translate", sidebar_captions)
-            self.assertIn("confidential", sidebar_captions.lower())
+            settings_captions = "\n".join(c.value for c in at.get("caption"))
+            self.assertIn("Google Translate", settings_captions)
+            self.assertIn("confidential", settings_captions.lower())
 
-            at.sidebar.text_area[0].set_value(
+            next(b for b in at.sidebar.button if b.label == "Find Duplicates").click()
+            at.run()
+            at.text_area[0].set_value(
                 "The weather is sunny today.\nEl clima está muy soleado hoy."
             )
-            at.sidebar.button[0].click()
+            at.button[0].click()
             at.run()
 
             mocked_translate.assert_not_called()
@@ -427,11 +431,16 @@ class TestStreamlitConsentAndFailureReporting(unittest.TestCase):
         ):
             at = AppTest.from_file(APP_PATH, default_timeout=30)
             at.run()
-            at.sidebar.checkbox[0].set_value(True)
-            at.sidebar.text_area[0].set_value(
+            next(b for b in at.sidebar.button if b.label == "Advanced Settings").click()
+            at.run()
+            at.checkbox[0].set_value(True)
+            at.run()
+            next(b for b in at.sidebar.button if b.label == "Find Duplicates").click()
+            at.run()
+            at.text_area[0].set_value(
                 "The weather is very sunny and warm today.\nEl clima está muy soleado hoy."
             )
-            at.sidebar.button[0].click()
+            at.button[0].click()
             at.run()
 
             self.assertEqual(list(at.exception), [])

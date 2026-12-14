@@ -288,10 +288,10 @@ class TestAppTab1ClusteringIntegration(unittest.TestCase):
         with patch("model_utils.SentenceTransformer", return_value=fake_model):
             at = AppTest.from_file(str(APP_PATH), default_timeout=30)
             at.run()
-            at.sidebar.text_area[0].set_value(
+            at.text_area[0].set_value(
                 "Record Alpha\nRecord Beta\nRecord Gamma\nRecord Delta"
             )
-            at.sidebar.button[0].click()
+            at.button[0].click()
             at.run()
 
             self.assertEqual(list(at.exception), [])

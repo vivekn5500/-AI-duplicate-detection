@@ -245,10 +245,10 @@ class TestAppHybridIntegrationAndState(unittest.TestCase):
             at = AppTest.from_file(APP_PATH, default_timeout=30)
             at.run()
             self.assertEqual(loaded_models, [])
-            self.assertEqual(at.sidebar.slider[0].value, 0.75)
+            self.assertEqual(at.session_state["threshold"], 0.75)
 
-            at.sidebar.text_area[0].set_value(records_text)
-            at.sidebar.button[0].click()
+            at.text_area[0].set_value(records_text)
+            at.button[0].click()
             at.run()
 
             self.assertEqual(list(at.exception), [])
@@ -257,7 +257,8 @@ class TestAppHybridIntegrationAndState(unittest.TestCase):
 
             md = "\n".join(m.value for m in at.markdown)
             # Only exact duplicate (0,1) and conflict-free near match (4,5) match at 0.75; (2,3) blocked!
-            self.assertIn("Similar Matches (&ge; 0.75)", md)
+            self.assertIn("Confirmed Duplicate Pairs", md)
+            self.assertIn("In 2 duplicate group(s) (&ge; 0.75)", md)
             self.assertIn('<div class="kpi-value">2</div>', md)
             self.assertIn("CONFIRMED DUPLICATE (1.00)", md)
             self.assertIn("Exact Match", md)
@@ -271,8 +272,10 @@ class TestAppHybridIntegrationAndState(unittest.TestCase):
             self.assertAlmostEqual(float(df.iloc[2, 3]), 0.93, places=2)
 
             # Empty submission clears hybrid_matrix and pair_analyses cleanly
-            at.sidebar.text_area[0].set_value("")
-            at.sidebar.button[0].click()
+            next(b for b in at.sidebar.button if b.label == "Find Duplicates").click()
+            at.run()
+            at.text_area[0].set_value("")
+            at.button[0].click()
             at.run()
             self.assertIsNone(at.session_state["hybrid_matrix"])
             self.assertEqual(at.session_state["pair_analyses"], {})
@@ -299,8 +302,8 @@ class TestAppHybridIntegrationAndState(unittest.TestCase):
                     "Annual compensation for Backend Engineer is USD 145,000.",
                 ]
             )
-            at.sidebar.text_area[0].set_value(sample)
-            at.sidebar.button[0].click()
+            at.text_area[0].set_value(sample)
+            at.button[0].click()
             at.run()
 
             self.assertEqual(list(at.exception), [])
@@ -374,22 +377,24 @@ class TestAppHybridIntegrationAndState(unittest.TestCase):
         with patch("model_utils.SentenceTransformer", return_value=fake_model):
             at = AppTest.from_file(APP_PATH, default_timeout=30)
             at.run()
-            at.sidebar.text_area[0].set_value("Alpha item\nAlpha item")
-            at.sidebar.button[0].click()
+            at.text_area[0].set_value("Alpha item\nAlpha item")
+            at.button[0].click()
             at.run()
             self.assertIsNotNone(at.session_state["similarity_matrix"])
 
+            next(b for b in at.sidebar.button if b.label == "Find Duplicates").click()
+            at.run()
             oversized = "\n".join(f"Line {i}" for i in range(1001))
-            at.sidebar.text_area[0].set_value(oversized)
-            at.sidebar.button[0].click()
+            at.text_area[0].set_value(oversized)
+            at.button[0].click()
             at.run()
 
             self.assertEqual(list(at.exception), [])
             self.assertIsNone(at.session_state["similarity_matrix"])
             self.assertIsNone(at.session_state["hybrid_matrix"])
-            self.assertEqual(len(at.sidebar.error), 1)
-            self.assertIn("1000-record limit", at.sidebar.error[0].value)
-            # No misleading "Input channel is empty" warning alongside limit error
+            self.assertEqual(len(at.error), 1)
+            self.assertIn("1000-record limit", at.error[0].value)
+            # No misleading "No records to analyze" warning alongside limit error
             self.assertEqual(list(at.warning), [])
 
     def test_large_match_display_caps_without_affecting_kpi_totals(self):
@@ -403,15 +408,15 @@ class TestAppHybridIntegrationAndState(unittest.TestCase):
         with patch("model_utils.SentenceTransformer", return_value=fake_model):
             at = AppTest.from_file(APP_PATH, default_timeout=30)
             at.run()
-            at.sidebar.text_area[0].set_value("\n".join(records))
-            at.sidebar.button[0].click()
+            at.text_area[0].set_value("\n".join(records))
+            at.button[0].click()
             at.run()
 
             self.assertEqual(list(at.exception), [])
             md = "\n".join(m.value for m in at.markdown)
             self.assertIn('<div class="kpi-value">120</div>', md)
             self.assertTrue(
-                any("Showing first 100 of 120 matching pairs" in i.value for i in at.info),
+                any("Showing first 100 of 120 confirmed duplicate pairs" in i.value for i in at.info),
                 f"Expected cap notice in {[i.value for i in at.info]}",
             )
 

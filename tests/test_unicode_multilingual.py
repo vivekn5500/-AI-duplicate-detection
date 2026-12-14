@@ -272,10 +272,10 @@ class TestStreamlitUnicodeTransparencyNotice(unittest.TestCase):
         ):
             at = AppTest.from_file(str(APP_PATH), default_timeout=30)
             at.run()
-            at.sidebar.text_area[0].set_value(
+            at.text_area[0].set_value(
                 "आज हवामान खूप छान आहे!\nआज मौसम बहुत सुहावना है।"
             )
-            at.sidebar.button[0].click()
+            at.button[0].click()
             at.run()
 
             self.assertEqual(list(at.exception), [])
@@ -289,7 +289,7 @@ class TestStreamlitUnicodeTransparencyNotice(unittest.TestCase):
                 f"Expected transparency notice in {info_msgs}",
             )
             self.assertTrue(
-                any("paraphrase-multilingual-MiniLM-L12-v2" in msg for msg in info_msgs),
+                any("multilingual semantic matching" in msg for msg in info_msgs),
             )
 
 

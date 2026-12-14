@@ -377,10 +377,10 @@ class TestAppExactDuplicateIntegration(unittest.TestCase):
         with patch("model_utils.SentenceTransformer", return_value=fake_model):
             at = AppTest.from_file(str(APP_PATH), default_timeout=30)
             at.run()
-            at.sidebar.text_area[0].set_value(
+            at.text_area[0].set_value(
                 "---\nAlpha item\nBeta unrelated\nAlpha item"
             )
-            at.sidebar.button[0].click()
+            at.button[0].click()
             at.run()
 
             self.assertEqual(list(at.exception), [])
@@ -400,7 +400,7 @@ class TestAppExactDuplicateIntegration(unittest.TestCase):
             self.assertIn("• Alpha item", md_all)
             self.assertIn("(Record #2)", md_all)
             self.assertIn("(Record #4)", md_all)
-            # Tab 3 match card identifies confirmed duplicate + exact match strength cleanly
+            # Tab 1/3 match card identifies confirmed duplicate + exact match strength cleanly
             self.assertIn("CONFIRMED DUPLICATE (1.00)", md_all)
             self.assertIn("Exact Match", md_all)
             # Tab 4 heatmap uses original 1-based positions
@@ -415,8 +415,10 @@ class TestAppExactDuplicateIntegration(unittest.TestCase):
             )
 
             # Empty input clears record_indices
-            at.sidebar.text_area[0].set_value("")
-            at.sidebar.button[0].click()
+            next(b for b in at.sidebar.button if b.label == "Find Duplicates").click()
+            at.run()
+            at.text_area[0].set_value("")
+            at.button[0].click()
             at.run()
             self.assertIsNone(at.session_state["record_indices"])
             self.assertIsNone(at.session_state["original_data"])
@@ -426,12 +428,14 @@ class TestAppExactDuplicateIntegration(unittest.TestCase):
                 np.array([[1.0, 0.0], [1.0, 0.0]], dtype=float),
                 RuntimeError("Simulated failure"),
             ]
-            at.sidebar.text_area[0].set_value("Alpha item\nAlpha item")
-            at.sidebar.button[0].click()
+            at.text_area[0].set_value("Alpha item\nAlpha item")
+            at.button[0].click()
             at.run()
             self.assertEqual(at.session_state["record_indices"], [0, 1])
 
-            at.sidebar.button[0].click()
+            next(b for b in at.sidebar.button if b.label == "Find Duplicates").click()
+            at.run()
+            at.button[0].click()
             at.run()
             self.assertIsNone(at.session_state["record_indices"])
             self.assertIsNone(at.session_state["similarity_matrix"])

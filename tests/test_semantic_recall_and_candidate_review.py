@@ -209,8 +209,8 @@ class TestPipelineAndUiCandidateReviewSeparation(unittest.TestCase):
         with patch("model_utils.SentenceTransformer", return_value=FakeModel()):
             at = AppTest.from_file(APP_PATH, default_timeout=30)
             at.run()
-            at.sidebar.text_area[0].set_value("\n".join(records))
-            at.sidebar.button[0].click()
+            at.text_area[0].set_value("\n".join(records))
+            at.button[0].click()
             at.run()
 
             self.assertEqual(list(at.exception), [])
@@ -218,7 +218,7 @@ class TestPipelineAndUiCandidateReviewSeparation(unittest.TestCase):
             # KPI reflects ONLY confirmed match (1 match, 1 cluster), NOT candidate review
             self.assertIn('<div class="kpi-value">1</div>', md)
             self.assertIn("CONFIRMED DUPLICATE (1.00)", md)
-            self.assertIn("Potential Semantic Matches (Candidate Review", md)
+            self.assertIn("Potential Matches &mdash; Human Review", md)
             self.assertIn("CANDIDATE REVIEW (0.66)", md)
 
 

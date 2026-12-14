@@ -319,16 +319,16 @@ class TestVisualizationLimitsPreserveAnalysisAndUiNotice(unittest.TestCase):
         with patch("model_utils.SentenceTransformer", return_value=fake_model):
             at = AppTest.from_file(str(APP_PATH), default_timeout=30)
             at.run()
-            at.sidebar.text_area[0].set_value("\n".join(records))
-            at.sidebar.button[0].click()
+            at.text_area[0].set_value("\n".join(records))
+            at.button[0].click()
             at.run()
 
             self.assertEqual(list(at.exception), [])
             md_all = "\n".join(m.value for m in at.markdown)
-            # Full KPI totals reflect all 500 records, 1000 connections, 100 clusters
+            # Full KPI totals reflect all 500 records, 1000 duplicate pairs, 100 groups
             self.assertIn('<div class="kpi-value">500</div>', md_all)
             self.assertIn('<div class="kpi-value">1000</div>', md_all)
-            self.assertIn('<div class="kpi-value">100</div>', md_all)
+            self.assertIn("In 100 duplicate group(s)", md_all)
 
             info_texts = "\n".join(item.value for item in at.info)
             self.assertIn("showing 100 of 500 nodes", info_texts)
