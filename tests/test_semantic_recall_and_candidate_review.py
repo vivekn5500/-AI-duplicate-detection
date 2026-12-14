@@ -209,8 +209,10 @@ class TestPipelineAndUiCandidateReviewSeparation(unittest.TestCase):
         with patch("model_utils.SentenceTransformer", return_value=FakeModel()):
             at = AppTest.from_file(APP_PATH, default_timeout=30)
             at.run()
+            at.radio[0].set_value("Manual Text")
+            at.run()
             at.text_area[0].set_value("\n".join(records))
-            at.button[0].click()
+            next(b for b in at.button if b.label == "Find Duplicates").click()
             at.run()
 
             self.assertEqual(list(at.exception), [])

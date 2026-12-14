@@ -247,8 +247,10 @@ class TestAppHybridIntegrationAndState(unittest.TestCase):
             self.assertEqual(loaded_models, [])
             self.assertEqual(at.session_state["threshold"], 0.75)
 
+            at.radio[0].set_value("Manual Text")
+            at.run()
             at.text_area[0].set_value(records_text)
-            at.button[0].click()
+            next(b for b in at.button if b.label == "Find Duplicates").click()
             at.run()
 
             self.assertEqual(list(at.exception), [])
@@ -272,10 +274,10 @@ class TestAppHybridIntegrationAndState(unittest.TestCase):
             self.assertAlmostEqual(float(df.iloc[2, 3]), 0.93, places=2)
 
             # Empty submission clears hybrid_matrix and pair_analyses cleanly
-            next(b for b in at.sidebar.button if b.label == "Find Duplicates").click()
+            next(b for b in at.button if b.label == "DupDetector AI").click()
             at.run()
             at.text_area[0].set_value("")
-            at.button[0].click()
+            next(b for b in at.button if b.label == "Find Duplicates").click()
             at.run()
             self.assertIsNone(at.session_state["hybrid_matrix"])
             self.assertEqual(at.session_state["pair_analyses"], {})
@@ -294,6 +296,8 @@ class TestAppHybridIntegrationAndState(unittest.TestCase):
         with patch("model_utils.SentenceTransformer", return_value=real_model):
             at = AppTest.from_file(APP_PATH, default_timeout=60)
             at.run()
+            at.radio[0].set_value("Manual Text")
+            at.run()
             sample = "\n".join(
                 [
                     "कृपया बैठक से पहले सभी दस्तावेज़ अपलोड करें।",
@@ -303,7 +307,7 @@ class TestAppHybridIntegrationAndState(unittest.TestCase):
                 ]
             )
             at.text_area[0].set_value(sample)
-            at.button[0].click()
+            next(b for b in at.button if b.label == "Find Duplicates").click()
             at.run()
 
             self.assertEqual(list(at.exception), [])
@@ -377,16 +381,18 @@ class TestAppHybridIntegrationAndState(unittest.TestCase):
         with patch("model_utils.SentenceTransformer", return_value=fake_model):
             at = AppTest.from_file(APP_PATH, default_timeout=30)
             at.run()
+            at.radio[0].set_value("Manual Text")
+            at.run()
             at.text_area[0].set_value("Alpha item\nAlpha item")
-            at.button[0].click()
+            next(b for b in at.button if b.label == "Find Duplicates").click()
             at.run()
             self.assertIsNotNone(at.session_state["similarity_matrix"])
 
-            next(b for b in at.sidebar.button if b.label == "Find Duplicates").click()
+            next(b for b in at.button if b.label == "DupDetector AI").click()
             at.run()
             oversized = "\n".join(f"Line {i}" for i in range(1001))
             at.text_area[0].set_value(oversized)
-            at.button[0].click()
+            next(b for b in at.button if b.label == "Find Duplicates").click()
             at.run()
 
             self.assertEqual(list(at.exception), [])
@@ -408,8 +414,10 @@ class TestAppHybridIntegrationAndState(unittest.TestCase):
         with patch("model_utils.SentenceTransformer", return_value=fake_model):
             at = AppTest.from_file(APP_PATH, default_timeout=30)
             at.run()
+            at.radio[0].set_value("Manual Text")
+            at.run()
             at.text_area[0].set_value("\n".join(records))
-            at.button[0].click()
+            next(b for b in at.button if b.label == "Find Duplicates").click()
             at.run()
 
             self.assertEqual(list(at.exception), [])

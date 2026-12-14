@@ -35,16 +35,18 @@ from upload_utils import (
     parse_csv_bytes,
     parse_manual_records,
     parse_pdf_bytes,
+    parse_pdf_bytes_with_metadata,
     read_uploaded_file_bytes,
 )
 
 # 1. PAGE CONFIGURATION
 st.set_page_config(
-    page_title="DupDetector AI | Document & Data Deduplication",
+    page_title="DupDetector AI | Find & Remove Duplicate Data",
     page_icon="🔍",
     layout="wide",
-    initial_sidebar_state="expanded",
+    initial_sidebar_state="collapsed",
 )
+
 
 # 2. CACHED AI RESOURCES (Lazy-loaded on analysis execution; failures are not cached)
 @st.cache_resource
@@ -66,14 +68,7 @@ _DEFAULT_SAMPLE_RECORDS = (
     "Designing databases requires normal form scaling."
 )
 
-_PAGES_MAIN = ["Find Duplicates", "Analysis Results", "Downloads"]
-_PAGES_ADVANCED = [
-    "Advanced Analysis",
-    "Similarity Network Graph",
-    "Cosine Similarity Matrix",
-    "Advanced Settings",
-]
-_PAGES_INFO = ["How It Works", "About DupDetector AI"]
+_INPUT_CHOICES = ["CSV Spreadsheet", "PDF Document", "Manual Text"]
 
 
 def clear_analysis_state():
@@ -95,7 +90,7 @@ def clear_analysis_state():
 _DEFAULTS = {
     "run_id": 0,
     "active_page": "Find Duplicates",
-    "input_channel": "Manual Feed",
+    "input_channel": "CSV Spreadsheet",
     "manual_input_text": _DEFAULT_SAMPLE_RECORDS,
     "input_source_name": "Manual Text Input",
     "threshold": 0.75,
@@ -111,6 +106,7 @@ _DEFAULTS = {
     "translation_summary": None,
     "_cached_graph_key": None,
     "_cached_graph_html": None,
+    "_review_focus_notice": False,
 }
 for _key, _val in _DEFAULTS.items():
     if _key not in st.session_state:
@@ -123,7 +119,7 @@ def render_html(html_str):
     st.markdown(cleaned_html, unsafe_allow_html=True)
 
 
-# 4. DESIGN SYSTEM CSS (Dark Navy Navigation + Warm Ivory Workspace)
+# 4. DESIGN SYSTEM CSS (Slim Top Nav + Warm Off-White Canvas + Centered White Card)
 st.markdown("""
 <style>
     html, body, [class*="css"], div[class*="st-"] {
@@ -136,243 +132,235 @@ st.markdown("""
     }
 
     .block-container {
-        padding-top: 1.15rem !important;
-        padding-bottom: 2.25rem !important;
-        max-width: 1220px !important;
+        padding-top: 0.75rem !important;
+        padding-bottom: 2.5rem !important;
+        max-width: 1120px !important;
     }
 
-    header[data-testid="stHeader"] {
+    /* Hide Streamlit chrome and unused sidebar */
+    header[data-testid="stHeader"],
+    footer,
+    div[data-testid="stDecoration"],
+    section[data-testid="stSidebar"],
+    div[data-testid="stSidebarCollapsedControl"],
+    button[data-testid="stSidebarCollapsedControl"],
+    button[data-testid="stExpandSidebarButton"] {
         display: none !important;
     }
-    footer {
-        visibility: hidden !important;
-    }
-    div[data-testid="stDecoration"] {
-        display: none !important;
+
+    /* Slim Top Navigation Bar */
+    .st-key-top_nav_bar {
+        background-color: #FFFFFF !important;
+        border: 1px solid #E6E4DD !important;
+        border-radius: 14px !important;
+        padding: 0.5rem 1.1rem !important;
+        margin-bottom: 1.5rem !important;
+        box-shadow: 0 1px 4px rgba(15, 23, 42, 0.04) !important;
     }
 
-    /* Dark Navy Sidebar Navigation */
-    section[data-testid="stSidebar"] {
-        background-color: #0F1B33 !important;
-        border-right: 1px solid #1E2E4D !important;
-    }
-
-    section[data-testid="stSidebar"] div[data-testid="stSidebarContent"] {
-        overflow-y: auto !important;
-        overflow-x: hidden !important;
-    }
-
-    section[data-testid="stSidebar"] div[data-testid="stSidebarUserContent"] {
-        padding: 1.1rem 0.95rem 1.25rem 0.95rem !important;
-    }
-
-    section[data-testid="stSidebar"] [data-testid="stMarkdownContainer"] h2,
-    section[data-testid="stSidebar"] [data-testid="stMarkdownContainer"] h3,
-    section[data-testid="stSidebar"] [data-testid="stMarkdownContainer"] p,
-    section[data-testid="stSidebar"] label {
-        color: #E2E8F0 !important;
-    }
-
-    .nav-brand {
-        padding: 0 0.25rem 0.95rem 0.25rem;
-        border-bottom: 1px solid #1E2E4D;
-        margin-bottom: 0.95rem;
-    }
-    .nav-brand-row {
-        display: flex;
+    .brand-logo-wrap {
+        display: inline-flex;
         align-items: center;
-        gap: 9px;
-    }
-    .nav-brand-badge {
-        width: 10px;
-        height: 10px;
-        border-radius: 3px;
-        background-color: #60A5FA;
-        display: inline-block;
-        flex-shrink: 0;
-    }
-    .nav-brand-title {
-        margin: 0;
-        font-size: 1.2rem;
-        font-weight: 700;
-        color: #FFFFFF;
-        letter-spacing: -0.02em;
-    }
-    .nav-brand-title span {
-        color: #93C5FD;
-    }
-    .nav-brand-sub {
-        margin: 3px 0 0 0;
-        font-size: 0.76rem;
-        color: #94A3B8;
+        line-height: 1;
     }
 
-    .nav-group-label {
-        font-size: 0.7rem;
-        font-weight: 600;
-        letter-spacing: 0.08em;
-        color: #8BA2C4;
-        padding: 0 0.45rem;
-        margin: 0.95rem 0 0.35rem 0;
+    div[data-testid="stAppViewContainer"] .st-key-top_nav_bar .st-key-nav_brand_home div.stButton > button[kind="secondary"] {
+        background: transparent !important;
+        border: none !important;
+        box-shadow: none !important;
+        padding: 0.2rem 0.3rem !important;
+        color: #0F172A !important;
+        font-size: 1.08rem !important;
+        font-weight: 700 !important;
+        letter-spacing: -0.02em !important;
+        min-height: 0 !important;
+    }
+    div[data-testid="stAppViewContainer"] .st-key-top_nav_bar .st-key-nav_brand_home div.stButton > button[kind="secondary"]:hover {
+        background: transparent !important;
+        border: none !important;
+        color: #1D4ED8 !important;
     }
 
-    section[data-testid="stSidebar"] div.stButton > button {
-        width: 100% !important;
+    div[data-testid="stAppViewContainer"] .st-key-top_nav_bar .st-key-nav_how_it_works div.stButton > button[kind="secondary"],
+    div[data-testid="stAppViewContainer"] .st-key-top_nav_bar .st-key-nav_help div.stButton > button[kind="secondary"] {
+        background: transparent !important;
+        border: 1px solid transparent !important;
+        box-shadow: none !important;
+        color: #334155 !important;
+        font-size: 0.88rem !important;
+        font-weight: 500 !important;
+        padding: 0.38rem 0.75rem !important;
+        border-radius: 8px !important;
+        min-height: 0 !important;
+    }
+    div[data-testid="stAppViewContainer"] .st-key-top_nav_bar .st-key-nav_how_it_works div.stButton > button[kind="secondary"]:hover,
+    div[data-testid="stAppViewContainer"] .st-key-top_nav_bar .st-key-nav_help div.stButton > button[kind="secondary"]:hover {
+        background-color: #EFF6FF !important;
+        border-color: transparent !important;
+        color: #1D4ED8 !important;
+    }
+    div[data-testid="stAppViewContainer"] .st-key-top_nav_bar .st-key-nav_how_it_works div.stButton > button[kind="primary"],
+    div[data-testid="stAppViewContainer"] .st-key-top_nav_bar .st-key-nav_help div.stButton > button[kind="primary"] {
+        background-color: #EFF6FF !important;
+        border: 1px solid #BFDBFE !important;
+        box-shadow: none !important;
+        color: #1D4ED8 !important;
+        font-weight: 600 !important;
+        padding: 0.38rem 0.75rem !important;
+        min-height: 0 !important;
+    }
+
+    div[data-testid="stPopover"] > button {
+        background-color: #F8FAFC !important;
+        border: 1px solid #CBD5E1 !important;
+        border-radius: 8px !important;
+        color: #172033 !important;
+        font-size: 0.86rem !important;
+        font-weight: 600 !important;
+        padding: 0.38rem 0.85rem !important;
+        min-height: 0 !important;
+        box-shadow: none !important;
+    }
+    div[data-testid="stPopover"] > button:hover {
+        background-color: #EFF6FF !important;
+        border-color: #93C5FD !important;
+        color: #1D4ED8 !important;
+    }
+    div[data-testid="stPopoverBody"] div.stButton > button {
         justify-content: flex-start !important;
         text-align: left !important;
         background-color: transparent !important;
-        color: #CBD5E1 !important;
         border: 1px solid transparent !important;
-        border-radius: 8px !important;
-        padding: 0.5rem 0.7rem !important;
-        font-size: 0.88rem !important;
+        color: #172033 !important;
+        font-size: 0.86rem !important;
         font-weight: 500 !important;
-        margin-bottom: 2px !important;
+        padding: 0.42rem 0.65rem !important;
+        border-radius: 7px !important;
         box-shadow: none !important;
-        transition: background-color 0.15s ease, color 0.15s ease !important;
     }
-    section[data-testid="stSidebar"] div.stButton > button:hover {
-        background-color: #1A2B4C !important;
-        color: #FFFFFF !important;
-        border-color: #29416E !important;
-    }
-    section[data-testid="stSidebar"] div.stButton > button[kind="primary"] {
-        background-color: #1E3A6D !important;
-        color: #FFFFFF !important;
-        border: 1px solid #3B82F6 !important;
-        border-left: 3px solid #60A5FA !important;
-        font-weight: 600 !important;
+    div[data-testid="stPopoverBody"] div.stButton > button:hover {
+        background-color: #EFF6FF !important;
+        color: #1D4ED8 !important;
     }
 
-    .sidebar-status-box {
-        margin-top: 1.15rem;
-        padding: 0.75rem 0.85rem;
-        background-color: #152442;
-        border: 1px solid #24385E;
-        border-radius: 8px;
+    /* Central Hero & Upload Card */
+    .hero-centered {
+        text-align: center;
+        max-width: 720px;
+        margin: 0 auto 1.15rem auto;
     }
-    .sidebar-status-title {
-        font-size: 0.72rem;
-        font-weight: 600;
-        color: #93C5FD;
-        margin-bottom: 3px;
+    .hero-centered h1 {
+        font-size: 2.1rem !important;
+        font-weight: 700 !important;
+        color: #0F172A !important;
+        letter-spacing: -0.03em !important;
+        line-height: 1.18 !important;
+        margin: 0 0 0.45rem 0 !important;
     }
-    .sidebar-status-text {
-        font-size: 0.8rem;
-        color: #E2E8F0;
-        line-height: 1.4;
+    .hero-centered p {
+        font-size: 1rem !important;
+        color: #475569 !important;
+        line-height: 1.5 !important;
+        margin: 0 auto !important;
     }
-
-    /* Workflow Step Bar */
-    .workflow-strip {
-        display: grid;
-        grid-template-columns: repeat(4, minmax(0, 1fr));
-        gap: 0.55rem;
-        margin-bottom: 1.1rem;
-    }
-    .workflow-step {
-        background: #FFFFFF;
-        border: 1px solid #E5E3DC;
-        border-radius: 8px;
-        padding: 0.52rem 0.75rem;
-        display: flex;
-        align-items: center;
-        gap: 8px;
-        font-size: 0.82rem;
-        color: #64748B;
-        font-weight: 500;
-    }
-    .workflow-step-num {
-        width: 20px;
-        height: 20px;
-        border-radius: 50%;
-        background: #F1F5F9;
-        color: #475569;
-        font-size: 0.72rem;
-        font-weight: 700;
+    .hero-flow-line {
         display: inline-flex;
         align-items: center;
+        flex-wrap: wrap;
         justify-content: center;
-        flex-shrink: 0;
-    }
-    .workflow-step-active {
-        background: #EFF6FF;
-        border-color: #93C5FD;
-        color: #1E3A8A;
+        gap: 0.45rem;
+        margin-top: 0.7rem;
+        padding: 0.3rem 0.85rem;
+        background: #FFFFFF;
+        border: 1px solid #E6E4DD;
+        border-radius: 999px;
+        font-size: 0.76rem;
         font-weight: 600;
+        color: #475569;
     }
-    .workflow-step-active .workflow-step-num {
-        background: #1D4ED8;
-        color: #FFFFFF;
+    .hero-flow-active {
+        color: #1D4ED8;
     }
-    .workflow-step-done {
-        background: #ECFDF5;
-        border-color: #A7F3D0;
-        color: #15803D;
+    .hero-flow-sep {
+        color: #CBD5E1;
     }
-    .workflow-step-done .workflow-step-num {
-        background: #15803D;
-        color: #FFFFFF;
+
+    .st-key-central_upload_card {
+        max-width: 760px !important;
+        margin: 0 auto !important;
+        background-color: #FFFFFF !important;
+        border: 1px solid #E5E3DC !important;
+        border-radius: 16px !important;
+        padding: 1.35rem 1.65rem 1.45rem 1.65rem !important;
+        box-shadow: 0 6px 24px rgba(15, 23, 42, 0.05) !important;
     }
-    @media (max-width: 900px) {
-        .workflow-strip {
-            grid-template-columns: repeat(2, minmax(0, 1fr));
+
+    /* Input Mode Selector inside Central Card */
+    .st-key-central_upload_card div.stElementContainer:has([data-testid="stRadio"]),
+    .st-key-central_upload_card div[data-testid="stRadio"],
+    .st-key-central_upload_card div[data-testid="stRadio"] > div {
+        width: 100% !important;
+        max-width: 100% !important;
+    }
+    .st-key-central_upload_card div[data-testid="stRadio"] [role="radiogroup"] {
+        display: grid !important;
+        grid-template-columns: repeat(3, minmax(0, 1fr)) !important;
+        width: 100% !important;
+        gap: 0.45rem !important;
+        background: #F4F5F7 !important;
+        border: 1px solid #E2E8F0 !important;
+        border-radius: 11px !important;
+        padding: 0.32rem !important;
+        margin-bottom: 0.35rem !important;
+    }
+    .st-key-central_upload_card div[data-testid="stRadio"] [role="radiogroup"] > label {
+        justify-content: center !important;
+        border-radius: 8px !important;
+        padding: 0.52rem 0.75rem !important;
+        margin: 0 !important;
+        border: 1px solid transparent !important;
+        transition: background-color 0.15s ease, border-color 0.15s ease !important;
+    }
+    .st-key-central_upload_card div[data-testid="stRadio"] [role="radiogroup"] > label:has(input:checked) {
+        background: #EFF6FF !important;
+        border-color: #93C5FD !important;
+    }
+    .st-key-central_upload_card div[data-testid="stRadio"] [role="radiogroup"] > label p {
+        color: #334155 !important;
+        font-weight: 600 !important;
+        font-size: 0.88rem !important;
+    }
+    .st-key-central_upload_card div[data-testid="stRadio"] [role="radiogroup"] > label:has(input:checked) p {
+        color: #1D4ED8 !important;
+    }
+    @media (max-width: 640px) {
+        .st-key-central_upload_card {
+            padding: 1rem 1rem 1.15rem 1rem !important;
+        }
+        .st-key-central_upload_card div[data-testid="stRadio"] [role="radiogroup"] {
+            grid-template-columns: 1fr !important;
+        }
+        .hero-centered h1 {
+            font-size: 1.6rem !important;
         }
     }
 
-    /* Main First-Screen Hero & Upload Workspace */
-    .page-hero {
-        margin-bottom: 1rem;
+    /* Dropzones & Inputs */
+    div[data-testid="stFileUploader"] {
+        background-color: transparent !important;
+        border: none !important;
+        padding: 0 !important;
     }
-    .page-hero h1 {
-        font-size: 1.95rem !important;
-        font-weight: 700 !important;
-        color: #172033 !important;
-        letter-spacing: -0.025em !important;
-        line-height: 1.2 !important;
-        margin: 0 0 0.35rem 0 !important;
+    section[data-testid="stFileUploaderDropzone"] {
+        background-color: #F8FAFC !important;
+        border: 2px dashed #93C5FD !important;
+        border-radius: 12px !important;
+        padding: 1.15rem 1.25rem !important;
+        transition: border-color 0.15s ease, background-color 0.15s ease !important;
     }
-    .page-hero p {
-        font-size: 0.98rem !important;
-        color: #475569 !important;
-        line-height: 1.5 !important;
-        margin: 0 !important;
-        max-width: 780px;
-    }
-
-    .upload-workspace-banner {
-        background: #FFFFFF;
-        border: 1px solid #DFDDD4;
-        border-top: 4px solid #1D4ED8;
-        border-radius: 12px;
-        padding: 1.15rem 1.35rem 0.95rem 1.35rem;
-        margin-bottom: 0.85rem;
-        box-shadow: 0 2px 6px rgba(15, 27, 51, 0.04);
-    }
-    .upload-workspace-title {
-        font-size: 1.05rem;
-        font-weight: 600;
-        color: #172033;
-        margin: 0 0 0.25rem 0;
-    }
-    .upload-workspace-sub {
-        font-size: 0.86rem;
-        color: #475569;
-        margin: 0;
-    }
-
-    /* Main Workspace Inputs & Buttons */
-    div[data-testid="stAppViewContainer"] div[data-testid="stRadio"] [role="radiogroup"] {
-        background: #EFF6FF;
-        border: 1px solid #BFDBFE;
-        border-radius: 10px;
-        padding: 0.45rem 0.75rem;
-        gap: 1rem;
-    }
-    div[data-testid="stAppViewContainer"] div[data-testid="stRadio"] [role="radiogroup"] label p {
-        color: #1E3A8A !important;
-        font-weight: 600 !important;
-        font-size: 0.9rem !important;
+    section[data-testid="stFileUploaderDropzone"]:hover {
+        border-color: #1D4ED8 !important;
+        background-color: #EFF6FF !important;
     }
 
     div[data-testid="stTextArea"] textarea {
@@ -383,34 +371,23 @@ st.markdown("""
         font-size: 0.9rem !important;
         padding: 12px 14px !important;
         line-height: 1.55 !important;
-        min-height: 175px !important;
     }
     div[data-testid="stTextArea"] textarea:focus {
         border-color: #1D4ED8 !important;
         box-shadow: 0 0 0 3px rgba(29, 78, 216, 0.14) !important;
     }
 
-    div[data-testid="stFileUploader"] {
-        background-color: #EFF6FF !important;
-        border: 2px dashed #93C5FD !important;
-        border-radius: 10px !important;
-        padding: 18px !important;
-    }
-    div[data-testid="stFileUploader"]:hover {
-        border-color: #1D4ED8 !important;
-        background-color: #E0EDFF !important;
-    }
-
+    /* Primary & Secondary Buttons in Main Content */
     div[data-testid="stAppViewContainer"] div.stButton > button[kind="primary"],
     div[data-testid="stDownloadButton"] > button {
         background-color: #1D4ED8 !important;
         border: 1px solid #1E40AF !important;
-        border-radius: 9px !important;
+        border-radius: 10px !important;
         color: #FFFFFF !important;
         font-weight: 600 !important;
-        font-size: 0.95rem !important;
-        padding: 0.68rem 1.25rem !important;
-        box-shadow: 0 1px 3px rgba(29, 78, 216, 0.2) !important;
+        font-size: 0.96rem !important;
+        padding: 0.68rem 1.35rem !important;
+        box-shadow: 0 2px 6px rgba(29, 78, 216, 0.22) !important;
     }
     div[data-testid="stAppViewContainer"] div.stButton > button[kind="primary"]:hover,
     div[data-testid="stDownloadButton"] > button:hover {
@@ -419,25 +396,86 @@ st.markdown("""
     }
 
     div[data-testid="stAppViewContainer"] div.stButton > button[kind="secondary"] {
-        background-color: #EFF6FF !important;
-        border: 1px solid #BFDBFE !important;
+        background-color: #FFFFFF !important;
+        border: 1px solid #CBD5E1 !important;
         border-radius: 9px !important;
-        color: #1E3A8A !important;
+        color: #1E293B !important;
         font-weight: 600 !important;
         font-size: 0.88rem !important;
     }
     div[data-testid="stAppViewContainer"] div.stButton > button[kind="secondary"]:hover {
-        background-color: #DBEAFE !important;
+        background-color: #EFF6FF !important;
         border-color: #93C5FD !important;
+        color: #1D4ED8 !important;
     }
 
-    /* Info Strip & Surface Cards */
+    /* Validation & File Summary Strips */
+    .file-status-card {
+        background: #F8FAFC;
+        border: 1px solid #E2E8F0;
+        border-radius: 10px;
+        padding: 0.75rem 1rem;
+        margin: 0.35rem 0 0.65rem 0;
+    }
+    .file-status-top {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        flex-wrap: wrap;
+        gap: 8px;
+    }
+    .file-meta-row {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 0.75rem;
+        margin-top: 0.35rem;
+        font-size: 0.8rem;
+        color: #475569;
+    }
+    .status-badge-green {
+        background: #ECFDF5;
+        color: #15803D;
+        border: 1px solid #BBF7D0;
+        font-size: 0.76rem;
+        font-weight: 600;
+        padding: 2px 9px;
+        border-radius: 999px;
+    }
+    .status-badge-blue {
+        background: #EFF6FF;
+        color: #1D4ED8;
+        border: 1px solid #BFDBFE;
+        font-size: 0.76rem;
+        font-weight: 600;
+        padding: 2px 9px;
+        border-radius: 999px;
+    }
+    .pdf-limit-note {
+        background: #FFFBEB;
+        border: 1px solid #FDE68A;
+        border-radius: 9px;
+        padding: 0.55rem 0.85rem;
+        font-size: 0.82rem;
+        color: #92400E;
+        line-height: 1.45;
+        margin: 0.3rem 0 0.55rem 0;
+    }
+    .manual-count-row {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        flex-wrap: wrap;
+        gap: 8px;
+        margin: 0.2rem 0 0.6rem 0;
+        font-size: 0.8rem;
+        color: #64748B;
+    }
     .preview-card {
         background: #FFFFFF;
-        border: 1px solid #E5E3DC;
+        border: 1px solid #E2E8F0;
         border-radius: 10px;
-        padding: 0.85rem 1.05rem;
-        margin: 0.5rem 0 0.85rem 0;
+        padding: 0.75rem 0.95rem;
+        margin: 0.35rem 0 0.75rem 0;
     }
     .preview-header {
         display: flex;
@@ -445,21 +483,21 @@ st.markdown("""
         align-items: center;
         flex-wrap: wrap;
         gap: 8px;
-        margin-bottom: 0.45rem;
+        margin-bottom: 0.4rem;
     }
     .preview-count-badge {
         background: #EFF6FF;
-        color: #1E40AF;
+        color: #1D4ED8;
         border: 1px solid #BFDBFE;
-        font-size: 0.78rem;
+        font-size: 0.76rem;
         font-weight: 600;
-        padding: 2px 10px;
-        border-radius: 6px;
+        padding: 2px 9px;
+        border-radius: 999px;
     }
     .preview-line {
-        font-size: 0.83rem;
-        color: #475569;
-        padding: 3px 0;
+        font-size: 0.82rem;
+        color: #334155;
+        padding: 4px 0;
         border-bottom: 1px solid #F1F5F9;
         white-space: nowrap;
         overflow: hidden;
@@ -469,49 +507,38 @@ st.markdown("""
         border-bottom: none;
     }
 
-    .info-cards-row {
-        display: grid;
-        grid-template-columns: repeat(3, minmax(0, 1fr));
-        gap: 0.8rem;
-        margin-top: 0.9rem;
+    /* Secondary Page Hero */
+    .page-hero {
+        margin-bottom: 1rem;
     }
-    .soft-info-card {
-        background: #FFFFFF;
-        border: 1px solid #E5E3DC;
-        border-radius: 10px;
-        padding: 0.9rem 1rem;
+    .page-hero h1 {
+        font-size: 1.75rem !important;
+        font-weight: 700 !important;
+        color: #0F172A !important;
+        letter-spacing: -0.025em !important;
+        line-height: 1.2 !important;
+        margin: 0 0 0.3rem 0 !important;
     }
-    .soft-info-card h4 {
-        margin: 0 0 4px 0 !important;
-        font-size: 0.9rem !important;
-        font-weight: 600 !important;
-        color: #172033 !important;
-    }
-    .soft-info-card p {
-        margin: 0 !important;
-        font-size: 0.82rem !important;
+    .page-hero p {
+        font-size: 0.95rem !important;
         color: #475569 !important;
-        line-height: 1.45 !important;
-    }
-    @media (max-width: 900px) {
-        .info-cards-row {
-            grid-template-columns: 1fr;
-        }
+        line-height: 1.5 !important;
+        margin: 0 !important;
     }
 
-    /* Results KPI Dashboard */
+    /* Results KPI Cards */
     .kpi-container {
         display: grid;
         grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
         gap: 0.9rem;
-        margin-bottom: 1.1rem;
+        margin-bottom: 1rem;
     }
     .kpi-card {
         background: #FFFFFF;
         border: 1px solid #E5E3DC;
-        border-radius: 10px;
+        border-radius: 12px;
         padding: 1.05rem 1.2rem;
-        box-shadow: 0 1px 3px rgba(15, 27, 51, 0.04);
+        box-shadow: 0 1px 4px rgba(15, 23, 42, 0.04);
         position: relative;
         overflow: hidden;
     }
@@ -524,8 +551,7 @@ st.markdown("""
         height: 4px;
     }
     .kpi-card-blue::before { background: #1D4ED8; }
-    .kpi-card-amber::before { background: #15803D; }
-    .kpi-card-emerald::before { background: #1D4ED8; }
+    .kpi-card-green::before { background: #15803D; }
     .kpi-card-review::before { background: #B45309; }
     .kpi-card-danger::before { background: #B91C1C; }
 
@@ -533,13 +559,13 @@ st.markdown("""
         font-size: 1.95rem;
         font-weight: 700;
         line-height: 1.15;
-        color: #172033;
+        color: #0F172A;
         margin-bottom: 0.25rem;
         letter-spacing: -0.02em;
     }
     .kpi-label {
-        font-size: 0.8rem;
-        color: #475569;
+        font-size: 0.82rem;
+        color: #334155;
         font-weight: 600;
     }
     .kpi-subtext {
@@ -575,7 +601,7 @@ st.markdown("""
         color: #475569 !important;
     }
     .stTabs [data-baseweb="tab"]:hover {
-        color: #172033 !important;
+        color: #0F172A !important;
         background-color: #EFECE5 !important;
     }
     .stTabs [aria-selected="true"] {
@@ -586,7 +612,7 @@ st.markdown("""
     }
 
     .section-heading {
-        color: #172033;
+        color: #0F172A;
         font-size: 1.12rem;
         font-weight: 600;
         margin: 0.95rem 0 0.3rem 0;
@@ -598,47 +624,20 @@ st.markdown("""
         margin: 0 0 0.9rem 0;
     }
 
-    /* Status Legend Bar */
-    .status-legend-bar {
-        display: flex;
-        flex-wrap: wrap;
-        gap: 12px;
-        margin-bottom: 0.95rem;
-        padding: 9px 14px;
-        background: #FFFFFF;
-        border: 1px solid #E5E3DC;
-        border-radius: 10px;
-        align-items: center;
-    }
-    .status-pill {
-        display: inline-flex;
-        align-items: center;
-        gap: 6px;
-        font-size: 0.8rem;
-        color: #475569;
-        font-weight: 500;
-    }
-    .status-swatch {
-        width: 9px;
-        height: 9px;
-        border-radius: 50%;
-        display: inline-block;
-    }
-
     /* Cluster Cards */
     .group-card {
         background: #FFFFFF;
         border: 1px solid #E5E3DC;
         border-left: 4px solid #15803D;
-        border-radius: 10px;
+        border-radius: 12px;
         padding: 1.05rem 1.25rem;
         margin-bottom: 0.85rem;
-        box-shadow: 0 1px 3px rgba(15, 27, 51, 0.04);
+        box-shadow: 0 1px 3px rgba(15, 23, 42, 0.04);
     }
     .group-title {
         font-size: 1rem;
         font-weight: 600;
-        color: #172033;
+        color: #0F172A;
         padding-bottom: 0.55rem;
         margin-bottom: 0.55rem;
         border-bottom: 1px solid #F1F5F9;
@@ -716,10 +715,10 @@ st.markdown("""
     .match-card {
         background: #FFFFFF;
         border: 1px solid #E5E3DC;
-        border-radius: 10px;
+        border-radius: 12px;
         padding: 1.05rem 1.25rem;
         margin-bottom: 0.85rem;
-        box-shadow: 0 1px 3px rgba(15, 27, 51, 0.04);
+        box-shadow: 0 1px 3px rgba(15, 23, 42, 0.04);
     }
     .match-header {
         display: flex;
@@ -780,12 +779,7 @@ st.markdown("""
         padding: 3px 9px;
         border-radius: 6px;
     }
-    .badge-high {
-        background-color: #ECFDF5 !important;
-        color: #15803D !important;
-        border: 1px solid #BBF7D0 !important;
-    }
-    .badge-medium {
+    .badge-high, .badge-medium {
         background-color: #ECFDF5 !important;
         color: #15803D !important;
         border: 1px solid #BBF7D0 !important;
@@ -806,7 +800,48 @@ st.markdown("""
         border: 1px solid #FECACA !important;
     }
 
-    /* Graph Legend & Downloads */
+    /* Info Grid Cards (How It Works / Help / Exports) */
+    .info-cards-grid {
+        display: grid;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 0.9rem;
+        margin: 0.75rem 0 1rem 0;
+    }
+    .soft-info-card {
+        background: #FFFFFF;
+        border: 1px solid #E5E3DC;
+        border-radius: 12px;
+        padding: 1.05rem 1.15rem;
+        box-shadow: 0 1px 3px rgba(15, 23, 42, 0.03);
+    }
+    .soft-info-card h4 {
+        margin: 0 0 6px 0 !important;
+        font-size: 0.96rem !important;
+        font-weight: 600 !important;
+        color: #0F172A !important;
+    }
+    .soft-info-card p {
+        margin: 0 !important;
+        font-size: 0.86rem !important;
+        color: #475569 !important;
+        line-height: 1.5 !important;
+    }
+    @media (max-width: 780px) {
+        .info-cards-grid {
+            grid-template-columns: 1fr;
+        }
+    }
+
+    .export-card {
+        background: #FFFFFF;
+        border: 1px solid #E5E3DC;
+        border-radius: 12px;
+        padding: 1rem 1.2rem;
+        margin-bottom: 0.85rem;
+        box-shadow: 0 1px 3px rgba(15, 23, 42, 0.03);
+    }
+
+    /* Graph Legend */
     .graph-legend-container {
         display: flex;
         align-items: center;
@@ -840,13 +875,6 @@ st.markdown("""
         background: #1D4ED8;
         display: inline-block;
     }
-    .export-card {
-        background: #FFFFFF;
-        border: 1px solid #E5E3DC;
-        border-radius: 10px;
-        padding: 1rem 1.2rem;
-        margin-bottom: 0.85rem;
-    }
 
     div[data-testid="stIFrame"] iframe {
         border: 1px solid #E5E3DC !important;
@@ -873,6 +901,14 @@ def extract_keywords(text):
         return []
 
 
+def _format_file_size(num_bytes):
+    if num_bytes < 1024:
+        return f"{num_bytes} B"
+    if num_bytes < 1024 * 1024:
+        return f"{num_bytes / 1024:.1f} KB"
+    return f"{num_bytes / (1024 * 1024):.2f} MB"
+
+
 def create_graph(data, similarity_matrix, threshold, height=520, max_nodes=None, max_edges=None):
     from graph_utils import MAX_GRAPH_EDGES, MAX_GRAPH_NODES, select_graph_subgraph
 
@@ -895,7 +931,6 @@ def create_graph(data, similarity_matrix, threshold, height=520, max_nodes=None,
     for i, j, score in selection.selected_edges:
         G.add_edge(i, j, weight=float(round(score, 2)), title=f"Cosine Similarity: {score:.2f}")
 
-    # Light enterprise canvas matching workspace background
     net = Network(
         height=f"{height}px",
         width="100%",
@@ -963,29 +998,6 @@ def create_graph(data, similarity_matrix, threshold, height=520, max_nodes=None,
     return net.generate_html()
 
 
-def _render_workflow_strip(active_step):
-    """Render the 4-stage product workflow indicator."""
-    steps = [
-        (1, "Upload Data"),
-        (2, "Find Duplicates"),
-        (3, "Review Results"),
-        (4, "Download Results"),
-    ]
-    parts = ['<div class="workflow-strip">']
-    for step_num, label in steps:
-        if step_num < active_step:
-            cls = "workflow-step workflow-step-done"
-        elif step_num == active_step:
-            cls = "workflow-step workflow-step-active"
-        else:
-            cls = "workflow-step"
-        parts.append(
-            f'<div class="{cls}"><span class="workflow-step-num">{step_num}</span><span>{label}</span></div>'
-        )
-    parts.append("</div>")
-    render_html("".join(parts))
-
-
 def _execute_pipeline_for_records(records, source_name, allow_external_translation):
     """Validate records and run deduplication analysis, updating session state cleanly."""
     with st.status("Finding duplicates across your records...", expanded=True) as status_indicator:
@@ -1046,6 +1058,7 @@ def _execute_pipeline_for_records(records, source_name, allow_external_translati
             st.session_state["translation_summary"] = translation_summary
             st.session_state["input_source_name"] = source_name
             st.session_state["run_id"] += 1
+            st.session_state["_review_focus_notice"] = False
             status_indicator.update(label="Analysis Complete", state="complete", expanded=False)
             return True
 
@@ -1191,7 +1204,7 @@ def _render_matrix_panel(ctx):
     matrix_height = min(480, max(220, 42 + 35 * len(original_data)))
     st.dataframe(
         df_matrix,
-        use_container_width=True,
+        width="stretch",
         height=matrix_height,
         column_config=matrix_column_config,
     )
@@ -1408,16 +1421,23 @@ def _render_critical_differences_section(ctx):
 def _set_page(page_name):
     """Switch active workspace page cleanly before script execution."""
     st.session_state["active_page"] = page_name
+    st.session_state["_review_focus_notice"] = False
 
 
 def _reset_results_cb():
     """Clear active results and return to Find Duplicates."""
     clear_analysis_state()
     st.session_state["active_page"] = "Find Duplicates"
+    st.session_state["_review_focus_notice"] = False
+
+
+def _focus_review_cb():
+    """Highlight the inline review tabs on Analysis Results."""
+    st.session_state["_review_focus_notice"] = True
 
 
 def _sync_input_channel():
-    st.session_state["input_channel"] = st.session_state.get("_w_input_channel", "Manual Feed")
+    st.session_state["input_channel"] = st.session_state.get("_w_input_channel", "CSV Spreadsheet")
 
 
 def _sync_manual_text():
@@ -1429,6 +1449,13 @@ def _sync_settings():
         st.session_state["threshold"] = float(st.session_state["_w_threshold"])
     if "_w_consent" in st.session_state:
         st.session_state["allow_external_translation"] = bool(st.session_state["_w_consent"])
+
+
+def _sync_home_settings():
+    if "_w_home_threshold" in st.session_state:
+        st.session_state["threshold"] = float(st.session_state["_w_home_threshold"])
+    if "_w_home_consent" in st.session_state:
+        st.session_state["allow_external_translation"] = bool(st.session_state["_w_home_consent"])
 
 
 def _queue_find_duplicates():
@@ -1448,10 +1475,10 @@ def _render_no_results_empty_state(target_label):
     """Guide users back to Find Duplicates when visiting result pages before running analysis."""
     st.info(
         f"No analysis results are available yet to display {target_label}. "
-        "Upload a file or enter text on Find Duplicates to begin."
+        "Upload a file or enter text on the main workspace to begin."
     )
     st.button(
-        "Go to Find Duplicates",
+        "Back to Upload Workspace",
         type="primary",
         key=f"go_find_{target_label}",
         on_click=_set_page,
@@ -1459,15 +1486,130 @@ def _render_no_results_empty_state(target_label):
     )
 
 
+def _render_back_to_home_button(key_suffix):
+    st.button(
+        "← Back to Upload Workspace",
+        type="secondary",
+        key=f"back_home_{key_suffix}",
+        on_click=_set_page,
+        args=("Find Duplicates",),
+    )
+
+
+def _render_top_navbar():
+    """Render slim SaaS top navigation bar with logo left and compact utilities right."""
+    active_page = st.session_state["active_page"]
+    has_results = st.session_state.get("similarity_matrix") is not None
+
+    with st.container(
+        horizontal=True,
+        horizontal_alignment="distribute",
+        vertical_alignment="center",
+        key="top_nav_bar",
+    ):
+        with st.container(horizontal=True, vertical_alignment="center", gap="small", width="content"):
+            render_html(
+                '<span class="brand-logo-wrap" aria-hidden="true">'
+                '<svg width="26" height="26" viewBox="0 0 28 28" fill="none" xmlns="http://www.w3.org/2000/svg">'
+                '<rect width="28" height="28" rx="7" fill="#1D4ED8"/>'
+                '<rect x="7" y="8" width="10" height="12" rx="2" fill="#93C5FD"/>'
+                '<rect x="11" y="6" width="10" height="12" rx="2" fill="#FFFFFF"/>'
+                '</svg></span>'
+            )
+            st.button(
+                "DupDetector AI",
+                key="nav_brand_home",
+                type="secondary",
+                on_click=_set_page,
+                args=("Find Duplicates",),
+            )
+
+        with st.container(horizontal=True, vertical_alignment="center", gap="small", width="content"):
+            st.button(
+                "How It Works",
+                key="nav_how_it_works",
+                type="primary" if active_page == "How It Works" else "secondary",
+                on_click=_set_page,
+                args=("How It Works",),
+            )
+            st.button(
+                "Help",
+                key="nav_help",
+                type="primary" if active_page == "Help" else "secondary",
+                on_click=_set_page,
+                args=("Help",),
+            )
+            with st.popover("Advanced Options"):
+                if has_results:
+                    st.button(
+                        "Analysis Results",
+                        key="menu_results",
+                        width="stretch",
+                        on_click=_set_page,
+                        args=("Analysis Results",),
+                    )
+                    st.button(
+                        "Downloads",
+                        key="menu_downloads",
+                        width="stretch",
+                        on_click=_set_page,
+                        args=("Downloads",),
+                    )
+                    st.divider()
+                st.button(
+                    "Advanced Analysis",
+                    key="menu_adv_analysis",
+                    width="stretch",
+                    on_click=_set_page,
+                    args=("Advanced Analysis",),
+                )
+                st.button(
+                    "Similarity Network Graph",
+                    key="menu_graph",
+                    width="stretch",
+                    on_click=_set_page,
+                    args=("Similarity Network Graph",),
+                )
+                st.button(
+                    "Cosine Similarity Matrix",
+                    key="menu_matrix",
+                    width="stretch",
+                    on_click=_set_page,
+                    args=("Cosine Similarity Matrix",),
+                )
+                st.button(
+                    "Advanced Settings",
+                    key="menu_settings",
+                    width="stretch",
+                    on_click=_set_page,
+                    args=("Advanced Settings",),
+                )
+                st.button(
+                    "About DupDetector AI",
+                    key="menu_about",
+                    width="stretch",
+                    on_click=_set_page,
+                    args=("About DupDetector AI",),
+                )
+                if has_results:
+                    st.divider()
+                    st.button(
+                        "Reset Current Results",
+                        key="menu_reset_results",
+                        width="stretch",
+                        on_click=_reset_results_cb,
+                    )
+
+
 # Handle queued Find Duplicates execution before rendering navigation/workspace
 _pending_feedback = None
 if st.session_state.pop("_pending_run", False):
-    _pend_channel = st.session_state.pop("_pending_channel", "Manual Feed")
+    _pend_channel = st.session_state.pop("_pending_channel", "CSV Spreadsheet")
     _pend_records = []
     _pend_source = "Manual Text Input"
     _pend_err = None
 
-    if _pend_channel == "Manual Feed":
+    if _pend_channel == "Manual Text":
         user_input = st.session_state.pop("_pending_manual_text", "")
         _pend_source = "Manual Text Input"
         if user_input:
@@ -1501,7 +1643,7 @@ if st.session_state.pop("_pending_run", False):
         clear_analysis_state()
         _pending_feedback = (
             "warning",
-            "No records to analyze yet. Please enter text or upload a CSV or PDF file above.",
+            "No records to analyze yet. Upload a CSV or PDF file, or switch to Manual Text.",
         )
     else:
         succeeded = _execute_pipeline_for_records(
@@ -1511,262 +1653,234 @@ if st.session_state.pop("_pending_run", False):
         )
         if succeeded:
             st.session_state["active_page"] = "Analysis Results"
+            st.rerun()
 
 
-# 6. DARK NAVY SIDEBAR NAVIGATION
-with st.sidebar:
-    render_html("""
-    <div class="nav-brand">
-        <div class="nav-brand-row">
-            <span class="nav-brand-badge"></span>
-            <h2 class="nav-brand-title">DupDetector <span>AI</span></h2>
-        </div>
-        <p class="nav-brand-sub">Document &amp; Data Deduplication</p>
-    </div>
-    """)
-
-    has_results = st.session_state.get("similarity_matrix") is not None
-
-    render_html('<div class="nav-group-label">MAIN WORKSPACE</div>')
-    for page_name in _PAGES_MAIN:
-        btn_type = "primary" if st.session_state["active_page"] == page_name else "secondary"
-        st.button(
-            page_name,
-            key=f"nav_{page_name}",
-            type=btn_type,
-            use_container_width=True,
-            on_click=_set_page,
-            args=(page_name,),
-        )
-
-    render_html('<div class="nav-group-label">ADVANCED</div>')
-    for page_name in _PAGES_ADVANCED:
-        btn_type = "primary" if st.session_state["active_page"] == page_name else "secondary"
-        st.button(
-            page_name,
-            key=f"nav_{page_name}",
-            type=btn_type,
-            use_container_width=True,
-            on_click=_set_page,
-            args=(page_name,),
-        )
-
-    render_html('<div class="nav-group-label">INFORMATION</div>')
-    for page_name in _PAGES_INFO:
-        btn_type = "primary" if st.session_state["active_page"] == page_name else "secondary"
-        st.button(
-            page_name,
-            key=f"nav_{page_name}",
-            type=btn_type,
-            use_container_width=True,
-            on_click=_set_page,
-            args=(page_name,),
-        )
-
-    if has_results:
-        rec_count = len(st.session_state.get("original_data") or [])
-        render_html(
-            f"""
-            <div class="sidebar-status-box">
-                <div class="sidebar-status-title">ACTIVE ANALYSIS</div>
-                <div class="sidebar-status-text">{rec_count} records processed<br>Threshold: {st.session_state['threshold']:.2f}</div>
-            </div>
-            """
-        )
-        st.button(
-            "Reset Current Results",
-            key="sidebar_reset_results",
-            use_container_width=True,
-            on_click=_reset_results_cb,
-        )
-    else:
-        render_html(
-            f"""
-            <div class="sidebar-status-box">
-                <div class="sidebar-status-title">ENGINE STATUS</div>
-                <div class="sidebar-status-text">Ready &middot; Local analysis<br>Default cutoff: {st.session_state['threshold']:.2f}</div>
-            </div>
-            """
-        )
+# 6. SLIM TOP NAVIGATION BAR
+_render_top_navbar()
 
 
 # 7. MAIN WORKSPACE PAGE ROUTER
 active_page = st.session_state["active_page"]
 
 if active_page == "Find Duplicates":
-    _render_workflow_strip(active_step=1)
-
+  with st.container(key="page_find_duplicates"):
     render_html("""
-    <div class="page-hero">
-        <h1>Find duplicates. Clean your data. Save time.</h1>
-        <p>Upload your documents or data files. Identify duplicate records, similar information and potential conflicts with multilingual AI.</p>
+    <div class="hero-centered">
+        <h1>Find and remove duplicate data</h1>
+        <p>Upload your files. Discover duplicate records and conflicting information. Download cleaner data.</p>
+        <div class="hero-flow-line">
+            <span class="hero-flow-active">1. Upload Data</span>
+            <span class="hero-flow-sep">&rarr;</span>
+            <span>2. Find Duplicates</span>
+            <span class="hero-flow-sep">&rarr;</span>
+            <span>3. Review</span>
+            <span class="hero-flow-sep">&rarr;</span>
+            <span>4. Download</span>
+        </div>
     </div>
     """)
 
-    render_html("""
-    <div class="upload-workspace-banner">
-        <div class="upload-workspace-title">Step 1: Choose how to provide your records</div>
-        <p class="upload-workspace-sub">Paste text lines directly, upload a single CSV spreadsheet, or upload a searchable PDF document. All files stay local unless external translation is explicitly enabled in Advanced Settings.</p>
-    </div>
-    """)
+    with st.container(border=True, key="central_upload_card"):
+        current_channel = st.session_state.get("input_channel", "CSV Spreadsheet")
+        if current_channel not in _INPUT_CHOICES:
+            current_channel = "CSV Spreadsheet"
 
-    option = st.radio(
-        "Select Input Source",
-        ["Manual Feed", "CSV Spreadsheet", "PDF Document"],
-        index=["Manual Feed", "CSV Spreadsheet", "PDF Document"].index(
-            st.session_state.get("input_channel", "Manual Feed")
-        ),
-        key="_w_input_channel",
-        on_change=_sync_input_channel,
-        horizontal=True,
-        label_visibility="collapsed",
-    )
-    st.session_state["input_channel"] = option
-
-    data = []
-    input_validation_error = False
-    current_source_name = "Manual Text Input"
-    max_mb = MAX_UPLOAD_SIZE_BYTES // (1024 * 1024)
-
-    if option == "Manual Feed":
-        st.caption(
-            f"Enter or paste one record per line (blank lines skipped; up to {MAX_RECORDS:,} lines). Sample multilingual records are pre-filled so you can test right away."
-        )
-        user_input = st.text_area(
-            "Records Input",
-            value=st.session_state["manual_input_text"],
-            key="_w_manual_text",
-            on_change=_sync_manual_text,
-            height=190,
+        option = st.radio(
+            "Select Input Source",
+            _INPUT_CHOICES,
+            index=_INPUT_CHOICES.index(current_channel),
+            key="_w_input_channel",
+            on_change=_sync_input_channel,
+            horizontal=True,
             label_visibility="collapsed",
         )
-        st.session_state["manual_input_text"] = user_input
+        st.session_state["input_channel"] = option
+
+        data = []
+        input_validation_error = False
         current_source_name = "Manual Text Input"
-        if user_input:
-            try:
-                data = parse_manual_records(user_input)
-            except UploadValidationError as exc:
-                data = []
-                input_validation_error = True
-                st.error(f"Validation error: {exc}")
+        max_mb = MAX_UPLOAD_SIZE_BYTES // (1024 * 1024)
 
-    elif option == "CSV Spreadsheet":
-        st.caption(
-            f"Supported format: Single UTF-8 .csv file up to {max_mb} MB and {MAX_RECORDS:,} rows. Records are read from the first column."
-        )
-        file = st.file_uploader(
-            "Upload CSV File",
-            type=["csv"],
-            key="_w_csv_file",
-            label_visibility="collapsed",
-        )
-        if file:
-            current_source_name = getattr(file, "name", "Uploaded CSV")
-            try:
-                raw_bytes = read_uploaded_file_bytes(file, "CSV")
-                data = parse_csv_bytes(raw_bytes)
-                st.success(f"Validated '{current_source_name}': {len(data)} record(s) ready.")
-            except UploadValidationError as exc:
-                data = []
-                input_validation_error = True
-                st.error(f"Unable to read CSV: {exc}")
+        if option == "CSV Spreadsheet":
+            file = st.file_uploader(
+                "Upload CSV Spreadsheet",
+                type=["csv"],
+                key="_w_csv_file",
+                label_visibility="collapsed",
+            )
+            if file:
+                current_source_name = getattr(file, "name", "Uploaded CSV")
+                try:
+                    raw_bytes = read_uploaded_file_bytes(file, "CSV")
+                    data = parse_csv_bytes(raw_bytes)
+                    size_label = _format_file_size(len(raw_bytes))
+                    render_html(
+                        f"""
+                        <div class="file-status-card">
+                            <div class="file-status-top">
+                                <strong style="font-size:0.88rem; color:#0F172A;">{html.escape(current_source_name)}</strong>
+                                <span class="status-badge-green">Valid UTF-8 CSV</span>
+                            </div>
+                            <div class="file-meta-row">
+                                <span>Size: <strong>{html.escape(size_label)}</strong></span>
+                                <span>Records: <strong>{len(data)} record(s) ready</strong></span>
+                            </div>
+                        </div>
+                        """
+                    )
+                except UploadValidationError as exc:
+                    data = []
+                    input_validation_error = True
+                    st.error(f"Unable to read CSV: {exc}")
+            else:
+                st.caption(
+                    f"Drag and drop or browse a single UTF-8 .csv file (up to {max_mb} MB and {MAX_RECORDS:,} rows; reads first column)."
+                )
 
-    elif option == "PDF Document":
-        st.caption(
-            f"Supported format: Single searchable .pdf document up to {max_mb} MB, {MAX_PDF_PAGES} pages, and {MAX_RECORDS:,} extracted lines. Scanned image-only PDFs are not supported."
-        )
-        file = st.file_uploader(
-            "Upload PDF File",
-            type=["pdf"],
-            key="_w_pdf_file",
-            label_visibility="collapsed",
-        )
-        if file:
-            current_source_name = getattr(file, "name", "Uploaded PDF")
-            try:
-                raw_bytes = read_uploaded_file_bytes(file, "PDF")
-                data = parse_pdf_bytes(raw_bytes)
-                st.success(f"Validated '{current_source_name}': {len(data)} text line(s) extracted.")
-            except UploadValidationError as exc:
-                data = []
-                input_validation_error = True
-                st.error(f"Unable to read PDF: {exc}")
-
-    if _pending_feedback is not None:
-        level, msg = _pending_feedback
-        if level == "warning":
-            st.warning(msg)
-        elif level == "error" and not input_validation_error:
-            st.error(msg)
-
-    # Record Count & Sample Preview
-    if data and not input_validation_error:
-        preview_rows = "".join(
-            f'<div class="preview-line"><strong>#{idx + 1}:</strong> {html.escape(item[:140])}</div>'
-            for idx, item in enumerate(data[:4])
-        )
-        more_note = (
-            f'<div style="font-size:0.76rem; color:#64748B; margin-top:4px;">Showing first 4 of {len(data)} records.</div>'
-            if len(data) > 4
-            else ""
-        )
-        render_html(
-            f"""
-            <div class="preview-card">
-                <div class="preview-header">
-                    <strong style="font-size:0.86rem; color:#172033;">Input Preview ({html.escape(current_source_name)})</strong>
-                    <span class="preview-count-badge">{len(data)} record(s) ready</span>
+        elif option == "PDF Document":
+            file = st.file_uploader(
+                "Upload Searchable PDF",
+                type=["pdf"],
+                key="_w_pdf_file",
+                label_visibility="collapsed",
+            )
+            render_html(
+                f"""
+                <div class="pdf-limit-note">
+                    <strong>Searchable PDFs only:</strong> Up to {max_mb} MB, {MAX_PDF_PAGES} pages, and {MAX_RECORDS:,} extracted lines. Scanned or image-only PDFs without selectable text are not supported.
                 </div>
-                {preview_rows}
-                {more_note}
-            </div>
-            """
-        )
+                """
+            )
+            if file:
+                current_source_name = getattr(file, "name", "Uploaded PDF")
+                try:
+                    raw_bytes = read_uploaded_file_bytes(file, "PDF")
+                    data, pdf_pages = parse_pdf_bytes_with_metadata(raw_bytes)
+                    size_label = _format_file_size(len(raw_bytes))
+                    render_html(
+                        f"""
+                        <div class="file-status-card">
+                            <div class="file-status-top">
+                                <strong style="font-size:0.88rem; color:#0F172A;">{html.escape(current_source_name)}</strong>
+                                <span class="status-badge-green">Valid Searchable PDF</span>
+                            </div>
+                            <div class="file-meta-row">
+                                <span>Size: <strong>{html.escape(size_label)}</strong></span>
+                                <span>Pages: <strong>{pdf_pages} page(s)</strong></span>
+                                <span>Extracted: <strong>{len(data)} record(s)</strong></span>
+                            </div>
+                        </div>
+                        """
+                    )
+                except UploadValidationError as exc:
+                    data = []
+                    input_validation_error = True
+                    st.error(f"Unable to read PDF: {exc}")
 
-    action_cols = st.columns([1.4, 1.0], gap="medium")
-    with action_cols[0]:
+        elif option == "Manual Text":
+            user_input = st.text_area(
+                "Records Input",
+                value=st.session_state["manual_input_text"],
+                key="_w_manual_text",
+                on_change=_sync_manual_text,
+                height=165,
+                placeholder="Enter or paste one record per line...",
+                label_visibility="collapsed",
+            )
+            st.session_state["manual_input_text"] = user_input
+            current_source_name = "Manual Text Input"
+            if user_input:
+                try:
+                    data = parse_manual_records(user_input)
+                except UploadValidationError as exc:
+                    data = []
+                    input_validation_error = True
+                    st.error(f"Validation error: {exc}")
+            render_html(
+                f"""
+                <div class="manual-count-row">
+                    <span>One record per line (blank lines skipped; up to {MAX_RECORDS:,} records).</span>
+                    <span class="status-badge-blue">{len(data)} record(s) ready</span>
+                </div>
+                """
+            )
+
+        if _pending_feedback is not None:
+            level, msg = _pending_feedback
+            if level == "warning":
+                st.warning(msg)
+            elif level == "error" and not input_validation_error:
+                st.error(msg)
+
+        if data and not input_validation_error and option in ("CSV Spreadsheet", "PDF Document"):
+            preview_rows = "".join(
+                f'<div class="preview-line"><strong>#{idx + 1}:</strong> {html.escape(item[:140])}</div>'
+                for idx, item in enumerate(data[:4])
+            )
+            more_note = (
+                f'<div style="font-size:0.75rem; color:#64748B; margin-top:4px;">Showing first 4 of {len(data)} records.</div>'
+                if len(data) > 4
+                else ""
+            )
+            render_html(
+                f"""
+                <div class="preview-card">
+                    <div class="preview-header">
+                        <strong style="font-size:0.84rem; color:#0F172A;">Record Preview</strong>
+                        <span class="preview-count-badge">{len(data)} record(s)</span>
+                    </div>
+                    {preview_rows}
+                    {more_note}
+                </div>
+                """
+            )
+
         st.button(
             "Find Duplicates",
             type="primary",
             key="run_find_duplicates_btn",
-            use_container_width=True,
+            width="stretch",
             on_click=_queue_find_duplicates,
         )
-    with action_cols[1]:
-        st.button(
-            "Adjust Matching Settings",
-            type="secondary",
-            key="open_settings_from_home",
-            use_container_width=True,
-            on_click=_set_page,
-            args=("Advanced Settings",),
-        )
 
-    render_html("""
-    <div class="info-cards-row">
-        <div class="soft-info-card">
-            <h4>Confirmed Duplicates</h4>
-            <p>Groups exact copies and equivalent phrasing together so teams can review redundant entries in seconds.</p>
-        </div>
-        <div class="soft-info-card">
-            <h4>Human Review Queue</h4>
-            <p>Highlights close matches that deserve a quick human check without ever merging them automatically.</p>
-        </div>
-        <div class="soft-info-card">
-            <h4>Conflict Protection</h4>
-            <p>Keeps records with differing amounts, dates, IDs, entities, or negations safely separated.</p>
-        </div>
-    </div>
-    """)
+        with st.expander("Advanced Settings — Threshold & Privacy", expanded=False):
+            new_home_threshold = st.slider(
+                "Similarity Cutoff Threshold",
+                min_value=0.0,
+                max_value=1.0,
+                value=float(st.session_state["threshold"]),
+                step=0.05,
+                key="_w_home_threshold",
+                on_change=_sync_home_settings,
+                help="Minimum hybrid score required for confirmed duplicate grouping (production default: 0.75).",
+            )
+            st.session_state["threshold"] = float(new_home_threshold)
+
+            new_home_consent = st.checkbox(
+                "Allow sending records that require translation to Google Translate",
+                value=bool(st.session_state["allow_external_translation"]),
+                key="_w_home_consent",
+                on_change=_sync_home_settings,
+            )
+            st.session_state["allow_external_translation"] = bool(new_home_consent)
+            st.caption(
+                "Privacy notice: Analysis runs 100% locally by default so no text leaves this app. "
+                "Google Translate is an external third-party service; when checked, only records requiring "
+                "translation (non-English or ambiguous text) are sent externally. Do not submit confidential, "
+                "personal, or sensitive information."
+            )
 
 
 elif active_page == "Analysis Results":
+  with st.container(key="page_analysis_results"):
     if st.session_state["similarity_matrix"] is None:
-        _render_workflow_strip(active_step=2)
-        render_html('<div class="page-hero"><h1>Analysis Results</h1><p>Review confirmed duplicates, potential matches, and protected conflicts once your data is analyzed.</p></div>')
+        render_html(
+            '<div class="page-hero"><h1>Analysis Results</h1>'
+            '<p>Review confirmed duplicates, potential matches, and protected conflicts once your data is analyzed.</p></div>'
+        )
         _render_no_results_empty_state("analysis results")
     else:
-        _render_workflow_strip(active_step=3)
         ctx = _compute_current_results_context()
         total_records = len(ctx["original_data"])
         total_matches = len(ctx["detailed_pairs"])
@@ -1775,43 +1889,48 @@ elif active_page == "Analysis Results":
         critical_count = len(ctx["blocked_review_pairs"])
         threshold = ctx["threshold"]
 
-        header_cols = st.columns([2.2, 0.8], gap="medium")
+        header_cols = st.columns([2.0, 1.3], gap="medium", vertical_alignment="center")
         with header_cols[0]:
             render_html(
                 f"""
-                <div class="page-hero" style="margin-bottom:0.5rem;">
+                <div class="page-hero" style="margin-bottom:0.4rem;">
                     <h1>Analysis Results</h1>
                     <p>Source: <strong>{clean_html_for_markdown(ctx['source_name'])}</strong> &middot; Sensitivity cutoff: {threshold:.2f}</p>
                 </div>
                 """
             )
         with header_cols[1]:
-            st.markdown("<div style='height:0.65rem;'></div>", unsafe_allow_html=True)
-            st.button(
-                "Download Reports (CSV)",
-                type="primary",
-                key="results_open_downloads",
-                use_container_width=True,
-                on_click=_set_page,
-                args=("Downloads",),
-            )
+            with st.container(horizontal=True, horizontal_alignment="right", gap="small"):
+                st.button(
+                    "Review Results",
+                    type="secondary",
+                    key="results_review_focus",
+                    on_click=_focus_review_cb,
+                )
+                st.button(
+                    "Download Reports",
+                    type="primary",
+                    key="results_open_downloads",
+                    on_click=_set_page,
+                    args=("Downloads",),
+                )
 
         kpi_html = f"""
         <div class="kpi-container">
             <div class="kpi-card kpi-card-blue">
                 <div class="kpi-value">{total_records}</div>
-                <div class="kpi-label">Total Records Analyzed</div>
+                <div class="kpi-label">Records Analyzed</div>
                 <div class="kpi-subtext">Original entries preserved</div>
             </div>
-            <div class="kpi-card kpi-card-amber">
+            <div class="kpi-card kpi-card-green">
                 <div class="kpi-value">{total_matches}</div>
                 <div class="kpi-label">Confirmed Duplicate Pairs</div>
                 <div class="kpi-subtext">In {total_groups} duplicate group(s) (&ge; {threshold:.2f})</div>
             </div>
             <div class="kpi-card kpi-card-review">
                 <div class="kpi-value">{potential_count}</div>
-                <div class="kpi-label">Potential Matches (Review)</div>
-                <div class="kpi-subtext">Needs human verification</div>
+                <div class="kpi-label">Potential Matches</div>
+                <div class="kpi-subtext">Needs human review</div>
             </div>
             <div class="kpi-card kpi-card-danger">
                 <div class="kpi-value">{critical_count}</div>
@@ -1825,10 +1944,16 @@ elif active_page == "Analysis Results":
         render_html(
             f"""
             <div class="summary-callout">
-                <strong>Summary:</strong> Analyzed <strong>{total_records}</strong> records &mdash; found <strong>{total_matches}</strong> confirmed duplicate pair(s) across <strong>{total_groups}</strong> group(s), <strong>{potential_count}</strong> potential match(es) requiring human review, and <strong>{critical_count}</strong> critical difference(s) automatically kept separate.
+                <strong>Summary:</strong> Analyzed <strong>{total_records}</strong> records &mdash; found <strong>{total_matches}</strong> confirmed duplicate pair(s) across <strong>{total_groups}</strong> group(s), <strong>{potential_count}</strong> potential match(es) requiring review, and <strong>{critical_count}</strong> critical difference(s) automatically kept separate.
             </div>
             """
         )
+
+        if st.session_state.get("_review_focus_notice"):
+            st.info(
+                "Review each category below: Confirmed Duplicates (safe matches), Potential Matches (borderline candidates), "
+                "and Critical Differences (protected conflicts). When finished, click Download Reports."
+            )
 
         translation_summary = st.session_state.get("translation_summary")
         if translation_summary and translation_summary.fallback_count > 0:
@@ -1851,10 +1976,10 @@ elif active_page == "Analysis Results":
             )
 
         tab1, tab2, tab3, tab4 = st.tabs([
-            f"A. Confirmed Duplicates ({total_matches})",
-            f"B. Potential Matches — Human Review ({potential_count})",
-            f"C. Critical Differences ({critical_count})",
-            "D. Advanced Analysis",
+            f"Confirmed Duplicates ({total_matches})",
+            f"Potential Matches ({potential_count})",
+            f"Critical Differences ({critical_count})",
+            "Advanced Analysis",
         ])
 
         with tab1:
@@ -1867,16 +1992,16 @@ elif active_page == "Analysis Results":
             _render_critical_differences_section(ctx)
 
         with tab4:
-            render_html("<h3 class='section-heading'>Advanced Technical Views</h3>")
+            render_html("<h3 class='section-heading'>Advanced Analysis</h3>")
             render_html(
-                "<p class='section-desc'>Explore cluster connections visually or inspect full pairwise cosine similarity scores.</p>"
+                "<p class='section-desc'>Inspect cluster relationships visually or review raw pairwise cosine similarity scores.</p>"
             )
             adv_btns = st.columns(3, gap="medium")
             with adv_btns[0]:
                 st.button(
                     "Open Full Similarity Graph",
                     key="tab4_open_graph",
-                    use_container_width=True,
+                    width="stretch",
                     on_click=_set_page,
                     args=("Similarity Network Graph",),
                 )
@@ -1884,7 +2009,7 @@ elif active_page == "Analysis Results":
                 st.button(
                     "Open Full Matrix View",
                     key="tab4_open_matrix",
-                    use_container_width=True,
+                    width="stretch",
                     on_click=_set_page,
                     args=("Cosine Similarity Matrix",),
                 )
@@ -1892,7 +2017,7 @@ elif active_page == "Analysis Results":
                 st.button(
                     "Open Advanced Settings",
                     key="tab4_open_settings",
-                    use_container_width=True,
+                    width="stretch",
                     on_click=_set_page,
                     args=("Advanced Settings",),
                 )
@@ -1904,20 +2029,37 @@ elif active_page == "Analysis Results":
 
 
 elif active_page == "Downloads":
+  with st.container(key="page_downloads"):
     if st.session_state["similarity_matrix"] is None:
-        _render_workflow_strip(active_step=4)
-        render_html('<div class="page-hero"><h1>Downloads</h1><p>Export structured CSV audit reports once analysis is complete.</p></div>')
+        render_html('<div class="page-hero"><h1>Download Reports</h1><p>Export structured CSV audit reports once analysis is complete.</p></div>')
         _render_no_results_empty_state("downloadable reports")
     else:
-        _render_workflow_strip(active_step=4)
         ctx = _compute_current_results_context()
 
-        render_html("""
-        <div class="page-hero">
-            <h1>Download Results</h1>
-            <p>Export verified CSV reports with original record numbers and full text preserved. No original data is modified or deleted.</p>
-        </div>
-        """)
+        top_cols = st.columns([2.1, 1.1], gap="medium", vertical_alignment="center")
+        with top_cols[0]:
+            render_html("""
+            <div class="page-hero" style="margin-bottom:0.4rem;">
+                <h1>Download Reports</h1>
+                <p>Export verified CSV reports with original record numbers and full text preserved. No original data is modified or deleted.</p>
+            </div>
+            """)
+        with top_cols[1]:
+            with st.container(horizontal=True, horizontal_alignment="right", gap="small"):
+                st.button(
+                    "← Back to Results",
+                    key="downloads_back_results",
+                    type="secondary",
+                    on_click=_set_page,
+                    args=("Analysis Results",),
+                )
+                st.button(
+                    "New Analysis",
+                    key="downloads_new_analysis",
+                    type="secondary",
+                    on_click=_set_page,
+                    args=("Find Duplicates",),
+                )
 
         df_dups = build_duplicate_records_report(
             ctx["original_data"],
@@ -1990,31 +2132,31 @@ elif active_page == "Downloads":
         ]
 
         for title, desc, df_report, filename, btn_key in exports:
-            col_info, col_btn = st.columns([2.2, 0.9], gap="medium")
+            col_info, col_btn = st.columns([2.2, 0.9], gap="medium", vertical_alignment="center")
             with col_info:
                 render_html(
                     f"""
                     <div class="export-card" style="margin-bottom:0.4rem;">
-                        <strong style="font-size:0.98rem; color:#172033;">{title}</strong>
+                        <strong style="font-size:0.98rem; color:#0F172A;">{title}</strong>
                         <p style="margin:3px 0 0 0; font-size:0.84rem; color:#475569;">{desc}</p>
                     </div>
                     """
                 )
             with col_btn:
-                st.markdown("<div style='height:0.55rem;'></div>", unsafe_allow_html=True)
                 st.download_button(
                     label=f"Download {title} (CSV)",
                     data=dataframe_to_csv_bytes(df_report),
                     file_name=filename,
                     mime="text/csv",
                     key=btn_key,
-                    use_container_width=True,
+                    width="stretch",
                 )
             with st.expander(f"Preview {title} ({len(df_report)} row(s))", expanded=False):
-                st.dataframe(df_report, use_container_width=True, height=min(280, max(120, 42 + 35 * len(df_report))))
+                st.dataframe(df_report, width="stretch", height=min(280, max(120, 42 + 35 * len(df_report))))
 
 
 elif active_page == "Advanced Analysis":
+    _render_back_to_home_button("adv_analysis")
     if st.session_state["similarity_matrix"] is None:
         render_html('<div class="page-hero"><h1>Advanced Analysis</h1><p>Detailed similarity metrics, conflict signals, and diagnostic tools.</p></div>')
         _render_no_results_empty_state("advanced diagnostics")
@@ -2037,6 +2179,7 @@ elif active_page == "Advanced Analysis":
 
 
 elif active_page == "Similarity Network Graph":
+    _render_back_to_home_button("graph")
     if st.session_state["similarity_matrix"] is None:
         render_html('<div class="page-hero"><h1>Similarity Network Graph</h1><p>Interactive topology showing how duplicate records cluster together.</p></div>')
         _render_no_results_empty_state("the similarity network graph")
@@ -2047,6 +2190,7 @@ elif active_page == "Similarity Network Graph":
 
 
 elif active_page == "Cosine Similarity Matrix":
+    _render_back_to_home_button("matrix")
     if st.session_state["similarity_matrix"] is None:
         render_html('<div class="page-hero"><h1>Cosine Similarity Matrix</h1><p>Pairwise semantic similarity matrix across all cleaned input records.</p></div>')
         _render_no_results_empty_state("the similarity matrix")
@@ -2057,6 +2201,7 @@ elif active_page == "Cosine Similarity Matrix":
 
 
 elif active_page == "Advanced Settings":
+    _render_back_to_home_button("settings_top")
     render_html("""
     <div class="page-hero">
         <h1>Advanced Settings</h1>
@@ -2066,7 +2211,7 @@ elif active_page == "Advanced Settings":
 
     render_html("""
     <div class="export-card">
-        <strong style="color:#172033;">Matching Sensitivity</strong>
+        <strong style="color:#0F172A;">Matching Sensitivity</strong>
         <p style="margin:3px 0 0 0; font-size:0.86rem; color:#475569;">The default threshold of <strong>0.75</strong> balances precision across exact duplicates, paraphrases, and multilingual equivalents. Raising it requires closer wording; lowering it groups broader semantic matches.</p>
     </div>
     """)
@@ -2105,7 +2250,7 @@ elif active_page == "Advanced Settings":
             "Back to Find Duplicates",
             type="primary",
             key="settings_back_home",
-            use_container_width=True,
+            width="stretch",
             on_click=_set_page,
             args=("Find Duplicates",),
         )
@@ -2115,52 +2260,99 @@ elif active_page == "Advanced Settings":
                 "View Updated Results",
                 type="secondary",
                 key="settings_view_results",
-                use_container_width=True,
+                width="stretch",
                 on_click=_set_page,
                 args=("Analysis Results",),
             )
 
 
 elif active_page == "How It Works":
+  with st.container(key="page_how_it_works"):
+    _render_back_to_home_button("how_it_works")
     render_html("""
     <div class="page-hero">
         <h1>How It Works</h1>
-        <p>DupDetector AI helps teams clean documents and datasets in four straightforward steps without losing important differences.</p>
+        <p>DupDetector AI cleans datasets and documents in four simple steps without losing important factual differences.</p>
     </div>
     """)
     render_html("""
-    <div class="info-cards-row" style="grid-template-columns: repeat(2, minmax(0, 1fr));">
+    <div class="info-cards-grid">
         <div class="soft-info-card">
             <h4>1. Upload Data</h4>
-            <p>Paste line-by-line records manually, upload a UTF-8 CSV file (first column), or upload a searchable PDF document up to 1,000 records.</p>
+            <p>Upload a UTF-8 CSV spreadsheet (first column), upload a searchable PDF document, or paste records line by line.</p>
         </div>
         <div class="soft-info-card">
             <h4>2. Find Duplicates</h4>
-            <p>Our local multilingual AI compares record meaning across English, Hindi, Marathi, Spanish, and mixed text while checking numbers, dates, IDs, entities, roles, and negations.</p>
+            <p>Local multilingual AI compares record meaning across languages while checking numbers, dates, IDs, entities, roles, and negations.</p>
         </div>
         <div class="soft-info-card">
             <h4>3. Review Results</h4>
-            <p>Confirmed Duplicates are grouped clearly. Borderline pairs go to Potential Matches for human review, while factual contradictions are isolated in Critical Differences.</p>
+            <p>Confirmed Duplicates are grouped clearly. Borderline pairs go to Potential Matches, and factual contradictions stay separated in Critical Differences.</p>
         </div>
         <div class="soft-info-card">
-            <h4>4. Download Results</h4>
-            <p>Export clean CSV audit reports preserving original record numbers and full text. No records are removed or merged without your review.</p>
+            <h4>4. Download Reports</h4>
+            <p>Export clean CSV audit reports with original line numbers and text preserved. No records are ever removed automatically.</p>
         </div>
     </div>
     """)
+    st.button(
+        "Start Deduplicating",
+        type="primary",
+        key="how_start_btn",
+        on_click=_set_page,
+        args=("Find Duplicates",),
+    )
+
+
+elif active_page == "Help":
+    _render_back_to_home_button("help")
+    render_html("""
+    <div class="page-hero">
+        <h1>Help &amp; Quick Guide</h1>
+        <p>Answers to common questions about supported files, scanned PDFs, matching sensitivity, and privacy.</p>
+    </div>
+    """)
+    render_html(f"""
+    <div class="info-cards-grid">
+        <div class="soft-info-card">
+            <h4>Supported Formats &amp; Limits</h4>
+            <p>Upload a single UTF-8 <strong>.csv</strong> file (first column), a single searchable <strong>.pdf</strong> file, or enter text lines directly. Maximum limits: <strong>{MAX_RECORDS:,} records</strong>, <strong>{MAX_UPLOAD_SIZE_BYTES // (1024 * 1024)} MB</strong> file size, and <strong>{MAX_PDF_PAGES} PDF pages</strong>.</p>
+        </div>
+        <div class="soft-info-card">
+            <h4>Why Scanned PDFs Are Not Supported</h4>
+            <p>DupDetector AI reads selectable text layers directly from PDFs. Scanned or image-only PDFs require OCR before uploading because image pixels contain no extractable text.</p>
+        </div>
+        <div class="soft-info-card">
+            <h4>Understanding Result Categories</h4>
+            <p><strong>Confirmed Duplicates</strong> meet the 0.75 threshold with no conflicts. <strong>Potential Matches</strong> are close candidates for human review. <strong>Critical Differences</strong> catch differing amounts, dates, IDs, or negations so they are never merged.</p>
+        </div>
+        <div class="soft-info-card">
+            <h4>Local-First Privacy</h4>
+            <p>All embedding and similarity checks run locally by default. External Google Translate is strictly opt-in inside Advanced Settings on the upload card.</p>
+        </div>
+    </div>
+    """)
+    st.button(
+        "Return to Upload Workspace",
+        type="primary",
+        key="help_return_home",
+        on_click=_set_page,
+        args=("Find Duplicates",),
+    )
 
 
 elif active_page == "About DupDetector AI":
+    _render_back_to_home_button("about")
     render_html("""
     <div class="page-hero">
         <h1>About DupDetector AI</h1>
-        <p>Enterprise multilingual deduplication built around accuracy, factual conflict protection, and local-first privacy.</p>
+        <p>Multilingual deduplication built around accuracy, factual conflict protection, and local-first privacy.</p>
     </div>
     """)
     st.markdown(
         f"""
-        - **Supported Input Types:** Manual text (line-by-line), single UTF-8 `.csv` spreadsheet (first column), and single searchable `.pdf` document.
-        - **Current Processing Limits:** Up to **{MAX_RECORDS:,} records**, **{MAX_UPLOAD_SIZE_BYTES // (1024 * 1024)} MB** per uploaded file, and **{MAX_PDF_PAGES} PDF pages**.
+        - **Supported Input Types:** UTF-8 `.csv` spreadsheet (first column), searchable `.pdf` document, and line-by-line Manual Text.
+        - **Processing Limits:** Up to **{MAX_RECORDS:,} records**, **{MAX_UPLOAD_SIZE_BYTES // (1024 * 1024)} MB** per uploaded file, and **{MAX_PDF_PAGES} PDF pages**.
         - **Matching Engine:** `paraphrase-multilingual-MiniLM-L12-v2` combined with hybrid entity, numeric, date, identifier, negation, actor-role, and event-order checks (default cutoff `0.75`).
         - **Privacy Guarantee:** Analysis runs 100% locally by default. External Google Translate integration is strictly opt-in under **Advanced Settings**.
         - **Deferred to Future Release (T-20):** Automated deduplicated dataset export with user-approved retention rules and conflict-resolution workflows.

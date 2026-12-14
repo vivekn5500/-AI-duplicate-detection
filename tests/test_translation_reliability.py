@@ -391,8 +391,6 @@ class TestStreamlitConsentAndFailureReporting(unittest.TestCase):
             at = AppTest.from_file(APP_PATH, default_timeout=30)
             at.run()
 
-            next(b for b in at.sidebar.button if b.label == "Advanced Settings").click()
-            at.run()
             checkboxes = at.get("checkbox")
             self.assertEqual(len(checkboxes), 1)
             self.assertEqual(
@@ -405,12 +403,12 @@ class TestStreamlitConsentAndFailureReporting(unittest.TestCase):
             self.assertIn("Google Translate", settings_captions)
             self.assertIn("confidential", settings_captions.lower())
 
-            next(b for b in at.sidebar.button if b.label == "Find Duplicates").click()
+            at.radio[0].set_value("Manual Text")
             at.run()
             at.text_area[0].set_value(
                 "The weather is sunny today.\nEl clima está muy soleado hoy."
             )
-            at.button[0].click()
+            next(b for b in at.button if b.label == "Find Duplicates").click()
             at.run()
 
             mocked_translate.assert_not_called()
@@ -431,16 +429,14 @@ class TestStreamlitConsentAndFailureReporting(unittest.TestCase):
         ):
             at = AppTest.from_file(APP_PATH, default_timeout=30)
             at.run()
-            next(b for b in at.sidebar.button if b.label == "Advanced Settings").click()
-            at.run()
             at.checkbox[0].set_value(True)
             at.run()
-            next(b for b in at.sidebar.button if b.label == "Find Duplicates").click()
+            at.radio[0].set_value("Manual Text")
             at.run()
             at.text_area[0].set_value(
                 "The weather is very sunny and warm today.\nEl clima está muy soleado hoy."
             )
-            at.button[0].click()
+            next(b for b in at.button if b.label == "Find Duplicates").click()
             at.run()
 
             self.assertEqual(list(at.exception), [])

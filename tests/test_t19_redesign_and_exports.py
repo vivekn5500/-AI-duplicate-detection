@@ -23,7 +23,12 @@ from export_utils import (
     build_potential_matches_report,
     dataframe_to_csv_bytes,
 )
-from upload_utils import UploadValidationError, parse_csv_bytes, parse_pdf_bytes
+from upload_utils import (
+    UploadValidationError,
+    parse_csv_bytes,
+    parse_pdf_bytes,
+    parse_pdf_bytes_with_metadata,
+)
 
 APP_PATH = REPO_ROOT / "app.py"
 
@@ -160,7 +165,7 @@ class TestExportReportBuilders(unittest.TestCase):
 
 
 class TestT19NavigationAndWorkflow(unittest.TestCase):
-    """End-to-end AppTest covering T-19 first screen, sidebar navigation, results, and exports."""
+    """End-to-end AppTest covering T-19.2 top navigation, central workspace, results, and exports."""
 
     def setUp(self):
         self._orig_cwd = os.getcwd()
@@ -199,31 +204,54 @@ class TestT19NavigationAndWorkflow(unittest.TestCase):
             at = AppTest.from_file(APP_PATH, default_timeout=30)
             at.run()
 
-            # 1) First screen matches T-19 heading & supporting copy
+            # 1) First screen matches T-19.2 heading, subtitle, zero sidebar, and 3 input choices
             first_md = "\n".join(m.value for m in at.markdown)
-            self.assertIn("Find duplicates. Clean your data. Save time.", first_md)
-            self.assertIn("Identify duplicate records, similar information and potential conflicts", first_md)
+            self.assertIn("Find and remove duplicate data", first_md)
+            self.assertIn(
+                "Upload your files. Discover duplicate records and conflicting information. Download cleaner data.",
+                first_md,
+            )
+            self.assertEqual(len(at.sidebar.button), 0)
             self.assertEqual(len(at.tabs), 0)
+            self.assertEqual(
+                list(at.radio[0].options),
+                ["CSV Spreadsheet", "PDF Document", "Manual Text"],
+            )
+            # Inline advanced settings available right on first screen
+            self.assertEqual(len(at.slider), 1)
+            self.assertAlmostEqual(at.slider[0].value, 0.75)
+            self.assertEqual(len(at.checkbox), 1)
+            self.assertFalse(at.checkbox[0].value)
 
-            # Empty states across pre-analysis pages do not crash
-            for empty_page in (
-                "Analysis Results",
-                "Downloads",
+            # PDF input mode explains scanned PDF limitations clearly
+            at.radio[0].set_value("PDF Document")
+            at.run()
+            pdf_md = "\n".join(m.value for m in at.markdown)
+            self.assertIn("Scanned or image-only PDFs", pdf_md)
+
+            # Top navigation & Advanced Options pages render without error pre-analysis
+            for nav_label in (
+                "How It Works",
+                "Help",
                 "Advanced Analysis",
                 "Similarity Network Graph",
                 "Cosine Similarity Matrix",
-                "How It Works",
+                "Advanced Settings",
                 "About DupDetector AI",
             ):
-                next(b for b in at.sidebar.button if b.label == empty_page).click()
+                next(b for b in at.button if b.label == nav_label).click()
                 at.run()
                 self.assertEqual(list(at.exception), [])
 
-            # Navigate back to Find Duplicates and run analysis
-            next(b for b in at.sidebar.button if b.label == "Find Duplicates").click()
+            # Navigate back via top-left brand home button, switch to Manual Text, and run analysis
+            next(b for b in at.button if b.label == "DupDetector AI").click()
             at.run()
+            at.radio[0].set_value("Manual Text")
+            at.run()
+            manual_md = "\n".join(m.value for m in at.markdown)
+            self.assertIn("record(s) ready", manual_md)
             at.text_area[0].set_value(records_text)
-            at.button[0].click()
+            next(b for b in at.button if b.label == "Find Duplicates").click()
             at.run()
 
             self.assertEqual(list(at.exception), [])
@@ -231,21 +259,27 @@ class TestT19NavigationAndWorkflow(unittest.TestCase):
             self.assertEqual(len(at.tabs), 4)
 
             results_md = "\n".join(m.value for m in at.markdown)
-            self.assertIn("Total Records Analyzed", results_md)
+            self.assertIn("Records Analyzed", results_md)
             self.assertIn("Confirmed Duplicate Pairs", results_md)
-            self.assertIn("Potential Matches (Review)", results_md)
+            self.assertIn("Potential Matches", results_md)
             self.assertIn("Critical Differences", results_md)
             self.assertIn("CONFIRMED DUPLICATE (1.00)", results_md)
             self.assertIn("CANDIDATE REVIEW (0.72)", results_md)
             self.assertIn("CRITICAL DIFFERENCE", results_md)
 
+            # Next action buttons on Results screen
+            button_labels = [b.label for b in at.button]
+            self.assertIn("Review Results", button_labels)
+            self.assertIn("Download Reports", button_labels)
+
             # Cosine Matrix available cleanly in Tab 4
             self.assertEqual(at.dataframe[0].value.shape, (6, 6))
 
-            # Verify Downloads page renders all 4 reports & download buttons
-            next(b for b in at.sidebar.button if b.label == "Downloads").click()
+            # Click Download Reports CTA and verify all 4 reports render
+            next(b for b in at.button if b.label == "Download Reports").click()
             at.run()
             self.assertEqual(list(at.exception), [])
+            self.assertEqual(at.session_state["active_page"], "Downloads")
             dl_md = "\n".join(m.value for m in at.markdown)
             for label in (
                 "Duplicate Records Report",
@@ -255,15 +289,96 @@ class TestT19NavigationAndWorkflow(unittest.TestCase):
             ):
                 self.assertIn(label, dl_md)
 
-            # Verify dedicated Advanced views render without error
+            # Verify dedicated Advanced views render without error post-analysis
             for adv_page in (
                 "Advanced Analysis",
                 "Similarity Network Graph",
                 "Cosine Similarity Matrix",
             ):
-                next(b for b in at.sidebar.button if b.label == adv_page).click()
+                next(b for b in at.button if b.label == adv_page).click()
                 at.run()
                 self.assertEqual(list(at.exception), [])
+
+    def test_csv_and_pdf_upload_workflows_through_app_pipeline(self):
+        import fitz
+
+        doc = fitz.open()
+        p1 = doc.new_page()
+        p1.insert_text((72, 72), "Invoice #101 Acme Corp\nInvoice #101 Acme Corp")
+        p2 = doc.new_page()
+        p2.insert_text((72, 72), "Database schema migration")
+        pdf_bytes = doc.tobytes()
+        pdf_records, page_count = parse_pdf_bytes_with_metadata(pdf_bytes)
+        self.assertEqual(page_count, 2)
+        self.assertEqual(len(pdf_records), 3)
+
+        csv_bytes = (
+            "record\n"
+            "Quarterly budget report\n"
+            "Quarterly budget report\n"
+            "Unrelated legal filing\n"
+        ).encode("utf-8")
+        csv_records = parse_csv_bytes(csv_bytes)
+        self.assertEqual(len(csv_records), 3)
+
+        class FakeUpload:
+            def __init__(self, name, payload):
+                self.name = name
+                self._payload = payload
+                self.size = len(payload)
+
+            def getvalue(self):
+                return self._payload
+
+        embeddings = np.array(
+            [
+                [1.0, 0.0],
+                [1.0, 0.0],
+                [0.0, 1.0],
+            ],
+            dtype=float,
+        )
+
+        class FakeModel:
+            def encode(self, texts):
+                return embeddings
+
+        csv_upload = FakeUpload("sample_records.csv", csv_bytes)
+        pdf_upload = FakeUpload("contracts.pdf", pdf_bytes)
+
+        with patch("model_utils.SentenceTransformer", return_value=FakeModel()):
+            # CSV end-to-end execution via mocked file_uploader
+            with patch("streamlit.file_uploader", return_value=csv_upload):
+                at = AppTest.from_file(APP_PATH, default_timeout=30)
+                at.run()
+                csv_md = "\n".join(m.value for m in at.markdown)
+                self.assertIn("sample_records.csv", csv_md)
+                self.assertIn("Valid UTF-8 CSV", csv_md)
+                self.assertIn("3 record(s) ready", csv_md)
+                # Ensure _queue_find_duplicates sees the uploaded file
+                at.session_state["_w_csv_file"] = csv_upload
+                next(b for b in at.button if b.label == "Find Duplicates").click()
+                at.run()
+                self.assertEqual(list(at.exception), [])
+                self.assertEqual(at.session_state["active_page"], "Analysis Results")
+                self.assertEqual(at.session_state["input_source_name"], "sample_records.csv")
+
+            # PDF end-to-end execution via mocked file_uploader
+            with patch("streamlit.file_uploader", return_value=pdf_upload):
+                at_pdf = AppTest.from_file(APP_PATH, default_timeout=30)
+                at_pdf.run()
+                at_pdf.radio[0].set_value("PDF Document")
+                at_pdf.run()
+                pdf_md = "\n".join(m.value for m in at_pdf.markdown)
+                self.assertIn("contracts.pdf", pdf_md)
+                self.assertIn("2 page(s)", pdf_md)
+                self.assertIn("3 record(s)", pdf_md)
+                at_pdf.session_state["_w_pdf_file"] = pdf_upload
+                next(b for b in at_pdf.button if b.label == "Find Duplicates").click()
+                at_pdf.run()
+                self.assertEqual(list(at_pdf.exception), [])
+                self.assertEqual(at_pdf.session_state["active_page"], "Analysis Results")
+                self.assertEqual(at_pdf.session_state["input_source_name"], "contracts.pdf")
 
     def test_invalid_csv_and_pdf_rejected_safely(self):
         with self.assertRaises(UploadValidationError):

@@ -320,18 +320,16 @@ class TestAppThresholdSliderAndUiConsistency(unittest.TestCase):
             at = AppTest.from_file(str(APP_PATH), default_timeout=30)
             at.run()
 
-            next(b for b in at.sidebar.button if b.label == "Advanced Settings").click()
-            at.run()
             slider = at.slider[0]
             self.assertEqual(slider.min, 0.0)
             self.assertEqual(slider.max, 1.0)
             self.assertEqual(slider.value, 0.75)
             self.assertEqual(slider.step, 0.05)
 
-            next(b for b in at.sidebar.button if b.label == "Find Duplicates").click()
+            at.radio[0].set_value("Manual Text")
             at.run()
             at.text_area[0].set_value(records_text)
-            at.button[0].click()
+            next(b for b in at.button if b.label == "Find Duplicates").click()
             at.run()
             self.assertEqual(list(at.exception), [])
 
@@ -353,11 +351,11 @@ class TestAppThresholdSliderAndUiConsistency(unittest.TestCase):
             sim = at.session_state["similarity_matrix"]
             for threshold_val in (0.75, 0.80, 0.90, 1.00, 0.00):
                 with self.subTest(threshold=threshold_val):
-                    next(b for b in at.sidebar.button if b.label == "Advanced Settings").click()
+                    next(b for b in at.button if b.label == "Advanced Settings").click()
                     at.run()
                     at.slider[0].set_value(threshold_val)
                     at.run()
-                    next(b for b in at.sidebar.button if b.label == "Analysis Results").click()
+                    next(b for b in at.button if b.label == "Analysis Results").click()
                     at.run()
                     self.assertEqual(list(at.exception), [])
                     md = "\n".join(m.value for m in at.markdown)

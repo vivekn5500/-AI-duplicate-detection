@@ -272,10 +272,12 @@ class TestStreamlitUnicodeTransparencyNotice(unittest.TestCase):
         ):
             at = AppTest.from_file(str(APP_PATH), default_timeout=30)
             at.run()
+            at.radio[0].set_value("Manual Text")
+            at.run()
             at.text_area[0].set_value(
                 "आज हवामान खूप छान आहे!\nआज मौसम बहुत सुहावना है।"
             )
-            at.button[0].click()
+            next(b for b in at.button if b.label == "Find Duplicates").click()
             at.run()
 
             self.assertEqual(list(at.exception), [])

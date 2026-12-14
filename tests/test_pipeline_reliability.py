@@ -245,16 +245,14 @@ class TestDeterministicUiAndStaleStateClearing(unittest.TestCase):
         ):
             at = AppTest.from_file(APP_PATH, default_timeout=30)
             at.run()
-            next(b for b in at.sidebar.button if b.label == "Advanced Settings").click()
-            at.run()
             at.slider[0].set_value(0.50)
             at.run()
-            next(b for b in at.sidebar.button if b.label == "Find Duplicates").click()
+            at.radio[0].set_value("Manual Text")
             at.run()
             at.text_area[0].set_value(
                 "Zebra alpha shared word\nAlpha beta shared word"
             )
-            at.button[0].click()
+            next(b for b in at.button if b.label == "Find Duplicates").click()
             at.run()
 
             self.assertEqual(list(at.exception), [])
@@ -283,21 +281,23 @@ class TestDeterministicUiAndStaleStateClearing(unittest.TestCase):
         with patch("model_utils.SentenceTransformer", return_value=fake_model):
             at = AppTest.from_file(APP_PATH, default_timeout=30)
             at.run()
+            at.radio[0].set_value("Manual Text")
+            at.run()
             # Run 1: valid execution populates results
             at.text_area[0].set_value(
                 "Sunny warm weather today\nBright sunny warm weather"
             )
-            at.button[0].click()
+            next(b for b in at.button if b.label == "Find Duplicates").click()
             at.run()
             self.assertEqual(list(at.exception), [])
             self.assertIsNotNone(at.session_state["similarity_matrix"])
             self.assertEqual(len(at.tabs), 4)
 
             # Run 2: empty input clears stale results
-            next(b for b in at.sidebar.button if b.label == "Find Duplicates").click()
+            next(b for b in at.button if b.label == "DupDetector AI").click()
             at.run()
             at.text_area[0].set_value("")
-            at.button[0].click()
+            next(b for b in at.button if b.label == "Find Duplicates").click()
             at.run()
             self.assertEqual(list(at.exception), [])
             self.assertIsNone(at.session_state["similarity_matrix"])
@@ -313,14 +313,14 @@ class TestDeterministicUiAndStaleStateClearing(unittest.TestCase):
             at.text_area[0].set_value(
                 "Sunny warm weather today\nBright sunny warm weather"
             )
-            at.button[0].click()
+            next(b for b in at.button if b.label == "Find Duplicates").click()
             at.run()
             self.assertIsNotNone(at.session_state["similarity_matrix"])
 
             # Run 4: embedding runtime error clears stale results and shows error
-            next(b for b in at.sidebar.button if b.label == "Find Duplicates").click()
+            next(b for b in at.button if b.label == "DupDetector AI").click()
             at.run()
-            at.button[0].click()
+            next(b for b in at.button if b.label == "Find Duplicates").click()
             at.run()
             self.assertEqual(list(at.exception), [])
             self.assertIsNone(at.session_state["similarity_matrix"])

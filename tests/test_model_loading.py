@@ -126,16 +126,21 @@ class TestAppModelLifecycleIntegration(unittest.TestCase):
             self.assertEqual(list(at.exception), [])
             self.assertEqual(
                 list(at.radio[0].options),
-                ["Manual Feed", "CSV Spreadsheet", "PDF Document"],
+                ["CSV Spreadsheet", "PDF Document", "Manual Text"],
             )
 
             # Navigation across input channels stays functional
-            at.radio[0].set_value("CSV Spreadsheet")
+            at.radio[0].set_value("PDF Document")
             at.run()
             self.assertEqual(list(at.exception), [])
             self.assertEqual(len(at.get("file_uploader")), 1)
 
-            at.radio[0].set_value("PDF Document")
+            at.radio[0].set_value("Manual Text")
+            at.run()
+            self.assertEqual(list(at.exception), [])
+            self.assertEqual(len(at.get("text_area")), 1)
+
+            at.radio[0].set_value("CSV Spreadsheet")
             at.run()
             self.assertEqual(list(at.exception), [])
             self.assertEqual(len(at.get("file_uploader")), 1)
@@ -158,10 +163,12 @@ class TestAppModelLifecycleIntegration(unittest.TestCase):
         ):
             at = AppTest.from_file(APP_PATH, default_timeout=30)
             at.run()
+            at.radio[0].set_value("Manual Text")
+            at.run()
             at.text_area[0].set_value(
                 "First synthetic sentence.\nSecond synthetic sentence."
             )
-            at.button[0].click()
+            next(b for b in at.button if b.label == "Find Duplicates").click()
             at.run()
 
             # No unhandled exception traceback; clear error shown; no stale results
@@ -172,7 +179,7 @@ class TestAppModelLifecycleIntegration(unittest.TestCase):
 
             # Recovery: once model becomes available, failed load was NOT cached permanently
             should_fail["value"] = False
-            at.button[0].click()
+            next(b for b in at.button if b.label == "Find Duplicates").click()
             at.run()
 
             self.assertEqual(list(at.exception), [])
@@ -199,16 +206,18 @@ class TestAppModelLifecycleIntegration(unittest.TestCase):
             # Not loaded eagerly at startup
             self.assertEqual(len(init_calls), 0)
 
+            at.radio[0].set_value("Manual Text")
+            at.run()
             at.text_area[0].set_value(
                 "First synthetic sentence.\nSecond synthetic sentence."
             )
-            at.button[0].click()
+            next(b for b in at.button if b.label == "Find Duplicates").click()
             at.run()
             self.assertEqual(len(init_calls), 1)
             self.assertEqual(list(at.exception), [])
 
             # Threshold slider rerun in Advanced Settings must reuse cached model without re-initializing
-            next(b for b in at.sidebar.button if b.label == "Advanced Settings").click()
+            next(b for b in at.button if b.label == "Advanced Settings").click()
             at.run()
             at.slider[0].set_value(0.85)
             at.run()
@@ -216,9 +225,9 @@ class TestAppModelLifecycleIntegration(unittest.TestCase):
             self.assertEqual(list(at.exception), [])
 
             # Returning to Find Duplicates & re-running also reuses cached model
-            next(b for b in at.sidebar.button if b.label == "Find Duplicates").click()
+            next(b for b in at.button if b.label == "DupDetector AI").click()
             at.run()
-            at.button[0].click()
+            next(b for b in at.button if b.label == "Find Duplicates").click()
             at.run()
             self.assertEqual(len(init_calls), 1)
             self.assertEqual(list(at.exception), [])

@@ -156,13 +156,13 @@ def parse_csv_bytes(
     return records
 
 
-def parse_pdf_bytes(
+def parse_pdf_bytes_with_metadata(
     raw_bytes,
     max_bytes=MAX_UPLOAD_SIZE_BYTES,
     max_pages=MAX_PDF_PAGES,
     max_records=MAX_RECORDS,
 ):
-    """Validate and extract non-empty text lines from PDF bytes in memory."""
+    """Validate and extract non-empty text lines plus page count from PDF bytes in memory."""
     validate_upload_bytes(raw_bytes, "PDF", max_bytes=max_bytes)
 
     if not isinstance(raw_bytes, bytes):
@@ -174,6 +174,7 @@ def parse_pdf_bytes(
         )
 
     records = []
+    page_count = 0
     try:
         with fitz.open(stream=raw_bytes, filetype="pdf") as pdf:
             if pdf.is_encrypted or pdf.needs_pass:
@@ -211,4 +212,20 @@ def parse_pdf_bytes(
             "No extractable text was found in the PDF. Scanned or image-only PDFs are not supported."
         )
 
+    return records, page_count
+
+
+def parse_pdf_bytes(
+    raw_bytes,
+    max_bytes=MAX_UPLOAD_SIZE_BYTES,
+    max_pages=MAX_PDF_PAGES,
+    max_records=MAX_RECORDS,
+):
+    """Validate and extract non-empty text lines from PDF bytes in memory."""
+    records, _ = parse_pdf_bytes_with_metadata(
+        raw_bytes,
+        max_bytes=max_bytes,
+        max_pages=max_pages,
+        max_records=max_records,
+    )
     return records
