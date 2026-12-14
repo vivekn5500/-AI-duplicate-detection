@@ -17,7 +17,7 @@ from html_utils import (
 )
 from hybrid_matching import analyze_pair
 from model_utils import DEFAULT_MODEL_NAME, ModelLoadError, load_sentence_transformer
-from pipeline_utils import run_analysis_pipeline, PipelineExecutionError, validate_records_for_analysis, compute_connected_clusters, classify_match_severity, extract_threshold_pairs, extract_conflict_review_pairs
+from pipeline_utils import run_analysis_pipeline, PipelineExecutionError, validate_records_for_analysis, compute_connected_clusters, classify_match_severity, extract_threshold_pairs, extract_conflict_review_pairs, extract_semantic_candidate_review_pairs
 from text_utils import clean_text
 from translation_utils import STATUS_SKIPPED_DISABLED, translate_records
 from upload_utils import (
@@ -1103,6 +1103,13 @@ if st.session_state['similarity_matrix'] is not None:
         threshold,
         record_count=len(cleaned_data),
     )
+    candidate_review_pairs = extract_semantic_candidate_review_pairs(
+        raw_similarity_matrix,
+        similarity_matrix,
+        pair_analyses,
+        threshold,
+        record_count=len(cleaned_data),
+    )
 
     # Compile dynamic metrics cards for the header stats block
     stats_html = f"""
@@ -1274,11 +1281,11 @@ if st.session_state['similarity_matrix'] is not None:
                 "human_review_recommended": bool(res.human_review_recommended),
             }
 
-        if not detailed_pairs and not blocked_review_pairs:
+        if not detailed_pairs and not blocked_review_pairs and not candidate_review_pairs:
             st.info("No connections detected.")
         else:
-            if not detailed_pairs and blocked_review_pairs:
-                st.info("No pairs met the hybrid match cutoff, but high-similarity conflicts were flagged below for human review.")
+            if not detailed_pairs and (blocked_review_pairs or candidate_review_pairs):
+                st.info("No pairs met the confirmed hybrid match cutoff, but flagged alerts or candidate-review pairs appear below for human review.")
             for idx, (i, j, score) in enumerate(detailed_pairs[:max_displayed_matches]):
                 # Compute overlapping lexical tokens
                 words1 = set(cleaned_data[i].split())
@@ -1356,6 +1363,46 @@ if st.session_state['similarity_matrix'] is not None:
                 if len(blocked_review_pairs) > max_displayed_alerts:
                     st.info(
                         f"Showing top {max_displayed_alerts} of {len(blocked_review_pairs)} critical-difference alerts sorted by semantic similarity."
+                    )
+
+            if candidate_review_pairs:
+                render_html(
+                    "<h4 style='color:#38BDF8; margin-top:1.75rem; font-weight:700;'>"
+                    "Potential Semantic Matches (Candidate Review &mdash; Not Auto-Grouped)</h4>"
+                )
+                render_html(
+                    f"<p style='color:#94A3B8; font-size:0.9rem; margin-bottom:1.0rem;'>"
+                    f"Pairs below the confirmed match cutoff ({threshold:.2f}) with zero critical differences detected, surfaced for human review based on borderline semantic or cross-lingual corroboration. Excluded from duplicate clusters and KPI counts.</p>"
+                )
+                for cand_idx, item in enumerate(candidate_review_pairs[:max_displayed_alerts]):
+                    i = item["i"]
+                    j = item["j"]
+                    words1 = set(cleaned_data[i].split())
+                    words2 = set(cleaned_data[j].split())
+                    common_tokens = sorted(words1.intersection(words2))
+                    common_str = ", ".join(common_tokens) if common_tokens else "None (Pure Semantic Match)"
+                    analysis = item.get("analysis") or _resolve_pair_details(i, j)
+                    render_html(
+                        build_match_card_html(
+                            match_number=cand_idx + 1,
+                            badge_style="badge-medium",
+                            level_text="CANDIDATE REVIEW",
+                            score=item["hybrid_score"],
+                            record_a=original_data[i],
+                            record_b=original_data[j],
+                            common_terms=common_str,
+                            pos_a=record_indices[i] + 1,
+                            pos_b=record_indices[j] + 1,
+                            semantic_score=item["semantic_score"],
+                            detected_signals=analysis.get("detected_signals", []),
+                            risk_flags=analysis.get("risk_flags", []),
+                            human_review_recommended=True,
+                            card_prefix="Candidate Review",
+                        )
+                    )
+                if len(candidate_review_pairs) > max_displayed_alerts:
+                    st.info(
+                        f"Showing top {max_displayed_alerts} of {len(candidate_review_pairs)} candidate-review pairs sorted by hybrid score."
                     )
                 
     # TAB 4: COSINE MATRIX HEATMAP

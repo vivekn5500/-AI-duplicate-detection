@@ -11,7 +11,9 @@ from hybrid_matching import (
     _validate_score,
     compare_record_features,
     compute_feature_adjustment_summary,
+    evaluate_candidate_review,
     extract_record_features,
+    normalize_domain_terminology,
     score_pair_comparison,
 )
 from translation_utils import (
@@ -167,6 +169,54 @@ def extract_conflict_review_pairs(
                 )
     blocked.sort(key=lambda item: (-item["semantic_score"], item["i"], item["j"]))
     return blocked
+
+
+def extract_semantic_candidate_review_pairs(
+    similarity_matrix,
+    hybrid_matrix,
+    pair_analyses,
+    threshold,
+    record_count=None,
+):
+    """Return sub-threshold conflict-free pairs surfaced for human candidate review."""
+    sem_array, threshold_val, n = _validate_threshold_and_matrix(
+        similarity_matrix,
+        threshold,
+        record_count=record_count,
+    )
+    hyb_array = (
+        _validate_threshold_and_matrix(hybrid_matrix, threshold_val, record_count=n)[0]
+        if hybrid_matrix is not None
+        else sem_array
+    )
+    analyses = pair_analyses or {}
+    candidates = []
+    for i in range(n):
+        for j in range(i + 1, n):
+            hyb_score = float(hyb_array[i, j])
+            if hyb_score >= threshold_val:
+                continue
+            analysis = analyses.get((i, j))
+            if not analysis:
+                continue
+            if analysis.get("detected_signals"):
+                continue
+            if analysis.get("candidate_review_recommended") or hyb_score >= 0.60:
+                candidates.append(
+                    {
+                        "i": i,
+                        "j": j,
+                        "semantic_score": float(sem_array[i, j]),
+                        "hybrid_score": hyb_score,
+                        "reason": analysis.get(
+                            "candidate_review_reason",
+                            "Borderline semantic similarity with zero critical conflicts",
+                        ),
+                        "analysis": analysis,
+                    }
+                )
+    candidates.sort(key=lambda item: (-item["hybrid_score"], item["i"], item["j"]))
+    return candidates
 
 
 def compute_connected_clusters(
@@ -369,7 +419,63 @@ _PAIR_METADATA_MIN_SCORE_FOR_LARGE_N = 0.55
 _LARGE_DATASET_THRESHOLD = 150
 
 
-def _compute_hybrid_analysis(similarity_matrix, eval_texts, cleaned_data):
+def _compute_domain_normalized_similarity(
+    base_embeddings,
+    eval_texts,
+    cleaned_data,
+    clean_fn,
+    encode_fn,
+    similarity_fn,
+):
+    """Compute similarity matrix for domain-normalized texts only when terms change."""
+    normalized_cleaned = [
+        clean_fn(normalize_domain_terminology(raw_text))
+        for raw_text in eval_texts
+    ]
+    changed_indices = [
+        idx
+        for idx, (orig, norm) in enumerate(zip(cleaned_data, normalized_cleaned))
+        if norm and norm != orig
+    ]
+    if not changed_indices:
+        return None
+
+    try:
+        base_array = np.asarray(base_embeddings, dtype=float)
+        sub_embs = encode_fn([normalized_cleaned[idx] for idx in changed_indices])
+        sub_array = np.asarray(sub_embs, dtype=float)
+    except (RuntimeError, ValueError, TypeError, MemoryError):
+        return None
+
+    if (
+        sub_array.ndim != 2
+        or sub_array.shape[0] != len(changed_indices)
+        or sub_array.shape[1] != base_array.shape[1]
+        or not np.isfinite(sub_array).all()
+    ):
+        return None
+
+    merged_embeddings = np.array(base_array, copy=True)
+    for pos, idx in enumerate(changed_indices):
+        merged_embeddings[idx] = sub_array[pos]
+
+    try:
+        norm_sim = _compute_validated_similarity(
+            merged_embeddings,
+            expected_count=len(cleaned_data),
+            similarity_fn=similarity_fn,
+        )
+    except PipelineExecutionError:
+        return None
+    return _normalize_identical_cleaned_similarity(norm_sim, normalized_cleaned)
+
+
+def _compute_hybrid_analysis(
+    similarity_matrix,
+    eval_texts,
+    cleaned_data,
+    domain_sim_matrix=None,
+):
     """Apply hybrid critical-difference matching across upper-triangle pairs."""
     n = len(cleaned_data)
     hybrid_matrix = np.array(similarity_matrix, dtype=float, copy=True)
@@ -380,10 +486,12 @@ def _compute_hybrid_analysis(similarity_matrix, eval_texts, cleaned_data):
     try:
         feat_cache = {}
         record_features = []
+        is_short_record = []
         for text in eval_texts:
             if text not in feat_cache:
                 feat_cache[text] = extract_record_features(text)
             record_features.append(feat_cache[text])
+            is_short_record.append(len(text.split()) <= 6)
 
         light_cache = {}
         full_diff_cache = {}
@@ -392,6 +500,7 @@ def _compute_hybrid_analysis(similarity_matrix, eval_texts, cleaned_data):
             text_i = eval_texts[i]
             clean_i = cleaned_data[i]
             feat_i = record_features[i]
+            short_i = is_short_record[i]
             for j in range(i + 1, n):
                 sem_val = _validate_score(float(similarity_matrix[i][j]))
                 if clean_i == cleaned_data[j]:
@@ -410,19 +519,41 @@ def _compute_hybrid_analysis(similarity_matrix, eval_texts, cleaned_data):
                     light_cache[sym_key] = summary
 
                 penalty_total, has_anchors, has_signals = summary
+                norm_sem_val = None
+                effective_sem = sem_val
+                if not has_signals and domain_sim_matrix is not None:
+                    norm_sem_val = _validate_score(float(domain_sim_matrix[i][j]))
+                    if norm_sem_val > effective_sem:
+                        effective_sem = norm_sem_val
+
                 if has_signals:
                     hyb_score = max(-1.0, min(1.0, sem_val - penalty_total))
-                elif has_anchors and sem_val >= 0.60:
-                    hyb_score = max(-1.0, min(1.0, sem_val + 0.08))
+                elif has_anchors and effective_sem >= 0.60:
+                    hyb_score = max(-1.0, min(1.0, effective_sem + 0.08))
                 else:
-                    hyb_score = sem_val
+                    hyb_score = effective_sem
 
                 hybrid_matrix[i, j] = hyb_score
                 hybrid_matrix[j, i] = hyb_score
 
+                cand_flag = False
+                if not has_signals and 0.15 <= hyb_score < 0.75:
+                    if hyb_score >= 0.60:
+                        cand_flag = True
+                    elif (hyb_score >= 0.45 and not is_large) or (
+                        not is_large and short_i and is_short_record[j]
+                    ):
+                        cand_flag, _ = evaluate_candidate_review(
+                            text_i,
+                            text_j,
+                            hyb_score,
+                            False,
+                        )
+
                 needs_record = (
                     has_signals
-                    or (0.60 <= sem_val < 0.85)
+                    or (0.60 <= effective_sem < 0.85)
+                    or cand_flag
                     or abs(hyb_score - sem_val) > 1e-9
                 )
                 if needs_record and (
@@ -441,6 +572,9 @@ def _compute_hybrid_analysis(similarity_matrix, eval_texts, cleaned_data):
                         anchors,
                         sem_val,
                         is_cleaned_identical=False,
+                        normalized_semantic_score=norm_sem_val,
+                        text_a=text_i,
+                        text_b=text_j,
                     )
                     pair_analyses[(i, j)] = {
                         "semantic_score": float(res.semantic_score),
@@ -458,6 +592,8 @@ def _compute_hybrid_analysis(similarity_matrix, eval_texts, cleaned_data):
                         ],
                         "risk_flags": list(res.risk_flags),
                         "human_review_recommended": bool(res.human_review_recommended),
+                        "candidate_review_recommended": bool(res.candidate_review_recommended),
+                        "candidate_review_reason": res.candidate_review_reason,
                     }
     except HybridMatchingError as exc:
         raise PipelineExecutionError(
@@ -574,10 +710,19 @@ def run_analysis_pipeline(
     )
 
     report("🛡️ Running hybrid critical-difference analysis...")
+    domain_sim_matrix = _compute_domain_normalized_similarity(
+        embeddings,
+        eval_texts,
+        cleaned_data,
+        clean_fn,
+        encode_fn,
+        similarity_fn,
+    )
     hybrid_matrix, pair_analyses = _compute_hybrid_analysis(
         similarity_matrix,
         eval_texts,
         cleaned_data,
+        domain_sim_matrix=domain_sim_matrix,
     )
     hybrid_matrix = _normalize_identical_cleaned_similarity(
         hybrid_matrix,

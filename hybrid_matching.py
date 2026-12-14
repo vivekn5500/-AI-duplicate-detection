@@ -41,6 +41,8 @@ class HybridMatchResult:
     detected_signals: tuple[DifferenceSignal, ...]
     risk_flags: tuple[str, ...]
     human_review_recommended: bool
+    candidate_review_recommended: bool = False
+    candidate_review_reason: str = ""
 
 
 # Conservative penalties calibrated for [0.0, 1.0] cosine threshold 0.75.
@@ -290,6 +292,7 @@ _IMPLICIT_NEGATIVE_STATES = frozenset({
     "closed", "unavailable", "offline", "prohibited", "forbidden",
     "blocked", "clear", "cancelled", "canceled", "discontinued",
     "waived", "exempt", "free", "failed", "failure", "unable",
+    "uninterrupted", "gap-free", "error-free", "delay-free",
     "बंद", "माफ़", "रद्द", "निःशुल्क", "विफल", "विफलता", "असफल",
     "मोफत", "अनुपलब्ध", "प्रतिबंधित", "वर्जित", "मनाई",
 })
@@ -314,7 +317,137 @@ _ANTONYM_PAIRS = (
     ({"परवानगी", "अनुमति"}, {"मनाई", "प्रतिबंधित", "वर्जित", "मना"}),
     ({"रद्द", "नामंजूर", "अस्वीकृत"}, {"होणार", "आयोजित", "सुरू", "चालू", "मंज़ूर", "मंजूर"}),
     ({"न्यूनतम"}, {"कोणतीही"}),
+    ({"समाविष्ट"}, {"वगळण्यात", "वगळले"}),
+    ({"उपलब्ध", "available"}, {"संपला", "संपले", "अनुपलब्ध", "unavailable"}),
 )
+
+_DOMAIN_EXPANSIONS = (
+    (re.compile(r"\bPRs?\b"), "pull request"),
+    (re.compile(r"\bCI\b"), "continuous integration"),
+    (re.compile(r"\bQA\b"), "quality assurance"),
+    (re.compile(r"\bDB\b"), "database"),
+    (re.compile(r"\bSLA\b"), "service level agreement"),
+    (re.compile(r"\b(?:MFA|2FA)\b"), "two factor authentication"),
+    (re.compile(r"\bmicroservices?\b", re.IGNORECASE), "service"),
+)
+
+_DEVANAGARI_TO_LATIN_MAP = {
+    "अ": "a", "आ": "a", "इ": "i", "ई": "i", "उ": "u", "ऊ": "u", "ऋ": "ri",
+    "ए": "e", "ऐ": "ai", "ओ": "o", "औ": "au", "अं": "an", "ॲ": "a", "ऑ": "o",
+    "ा": "a", "ि": "i", "ी": "i", "ु": "u", "ू": "u", "ृ": "ri",
+    "े": "e", "ै": "ai", "ो": "o", "ौ": "au", "ॅ": "a", "ॉ": "o", "ं": "n", "ः": "h", "्": "",
+    "क": "k", "ख": "kh", "ग": "g", "घ": "gh", "ङ": "n",
+    "च": "ch", "छ": "chh", "ज": "j", "झ": "jh", "ञ": "n",
+    "ट": "t", "ठ": "th", "ड": "d", "ढ": "dh", "ण": "n",
+    "त": "t", "थ": "th", "द": "d", "ध": "dh", "न": "n",
+    "प": "p", "फ": "f", "ब": "b", "भ": "bh", "म": "m",
+    "य": "y", "र": "r", "ल": "l", "ळ": "l", "व": "v",
+    "श": "sh", "ष": "sh", "स": "s", "ह": "h",
+    "क़": "k", "ख़": "kh", "ग़": "g", "ज़": "z", "फ़": "f", "ड़": "d", "ढ़": "dh",
+}
+_DEVANAGARI_CONSONANTS = frozenset("कखगघङचछजझञटठडढणतथदधनपफबभमयरलळवशषसह")
+_DEVANAGARI_MATRAS = frozenset("ािीुूृेैोौॅॉ्")
+
+_CORE_BUSINESS_SYNONYM_GROUPS = (
+    {"bill", "invoice", "bills", "invoices", "बिल", "चालान", "बिलाची"},
+    {"payment", "pay", "paid", "भुगतान", "पेमेंट"},
+    {"pending", "due", "remaining", "लंबित", "प्रलंबित", "बाकी"},
+    {"unavailable", "closed", "down", "बंद", "अनुपलब्ध"},
+    {"fault", "error", "issue", "failure", "failed", "बिघाड", "विफलता", "विफल", "त्रुटि"},
+    {"service", "services", "सेवा"},
+    {"maintenance", "देखभाल", "मेंटेनेंस"},
+    {"scheduled", "planned", "नियोजित", "निर्धारित"},
+    {"days", "day", "दिन", "दिनों", "दिवस", "दिवसांत"},
+    {"working", "business", "कार्यदिवस", "कार्यदिवसों", "कामकाजाच्या"},
+    {"advance", "advances", "आगाऊ", "अग्रिम"},
+    {"travel", "प्रवास", "यात्रा"},
+    {"approved", "approval", "मंजूर", "स्वीकृत"},
+    {"compress", "compressed", "zip", "zipped"},
+    {"archive", "archives", "log", "logs", "files"},
+    {"smoke", "sanity"},
+    {"test", "tests", "check", "checks"},
+)
+_CONCEPT_BY_TERM = {
+    term: f"c{idx}"
+    for idx, group in enumerate(_CORE_BUSINESS_SYNONYM_GROUPS)
+    for term in group
+}
+
+
+def normalize_domain_terminology(text):
+    """Expand conservative technical/business abbreviations without mutating source text."""
+    if not isinstance(text, str) or not text:
+        return ""
+    out = text
+    for pat, repl in _DOMAIN_EXPANSIONS:
+        out = pat.sub(repl, out)
+    return out
+
+
+def devanagari_to_latin(text):
+    """Phonetic Devanagari-to-Latin transliteration for cross-script loanword matching."""
+    out = []
+    n = len(text)
+    for i, ch in enumerate(text):
+        mapped = _DEVANAGARI_TO_LATIN_MAP.get(ch)
+        if mapped is not None:
+            out.append(mapped)
+            if (
+                ch in _DEVANAGARI_CONSONANTS
+                and i + 1 < n
+                and text[i + 1] not in _DEVANAGARI_MATRAS
+                and not text[i + 1].isspace()
+            ):
+                out.append("a")
+        else:
+            out.append(ch)
+    return "".join(out)
+
+
+def _char_trigrams(text):
+    s = re.sub(r"\s+", " ", devanagari_to_latin(text.lower())).strip()
+    if len(s) < 3:
+        return {s} if s else set()
+    return {s[i:i + 3] for i in range(len(s) - 2)}
+
+
+def compute_alternative_similarity(text_a, text_b):
+    """Return (trigram_jaccard, concept_overlap, min_token_count) independent of embeddings."""
+    norm_a = normalize_domain_terminology(text_a)
+    norm_b = normalize_domain_terminology(text_b)
+
+    ga = _char_trigrams(norm_a)
+    gb = _char_trigrams(norm_b)
+    trigram_sim = (len(ga & gb) / len(ga | gb)) if (ga and gb) else 0.0
+
+    toks_a = [
+        tok.strip(".,;:!?\"'()[]{}—–-।")
+        for tok in norm_a.lower().split()
+    ]
+    toks_b = [
+        tok.strip(".,;:!?\"'()[]{}—–-।")
+        for tok in norm_b.lower().split()
+    ]
+    ca = {_CONCEPT_BY_TERM.get(t, devanagari_to_latin(t)) for t in toks_a if len(t) > 1}
+    cb = {_CONCEPT_BY_TERM.get(t, devanagari_to_latin(t)) for t in toks_b if len(t) > 1}
+    concept_sim = (len(ca & cb) / min(len(ca), len(cb))) if (ca and cb) else 0.0
+    min_len = min(len([t for t in toks_a if t]), len([t for t in toks_b if t]))
+    return trigram_sim, concept_sim, min_len
+
+
+def evaluate_candidate_review(text_a, text_b, hybrid_score, has_signals, threshold=0.75):
+    """Determine if a sub-threshold conflict-free pair merits bounded candidate review."""
+    if has_signals or hybrid_score >= threshold or hybrid_score < 0.15:
+        return False, ""
+    if hybrid_score >= 0.60:
+        return True, "Borderline semantic similarity with zero critical conflicts"
+
+    trigram_sim, concept_sim, min_len = compute_alternative_similarity(text_a, text_b)
+    if hybrid_score >= 0.45 and (trigram_sim >= 0.22 or concept_sim >= 0.35):
+        return True, "Moderate semantic similarity corroborated by lexical/cross-script overlap"
+    if min_len <= 5 and concept_sim >= 0.60:
+        return True, "Short-text core business concept match"
+    return False, ""
 
 
 def _normalize_digits(text):
@@ -1366,7 +1499,16 @@ def compare_record_features(feat_a, feat_b):
     return tuple(signals), tuple(matched_anchors)
 
 
-def score_pair_comparison(signals, matched_anchors, semantic_score, is_cleaned_identical=False):
+def score_pair_comparison(
+    signals,
+    matched_anchors,
+    semantic_score,
+    is_cleaned_identical=False,
+    normalized_semantic_score=None,
+    text_a=None,
+    text_b=None,
+    candidate_threshold=0.75,
+):
     """Compute HybridMatchResult from precomputed signals, anchors, and cosine score."""
     score_val = _validate_score(semantic_score)
     if is_cleaned_identical:
@@ -1376,42 +1518,79 @@ def score_pair_comparison(signals, matched_anchors, semantic_score, is_cleaned_i
             detected_signals=(),
             risk_flags=(),
             human_review_recommended=False,
+            candidate_review_recommended=False,
+            candidate_review_reason="",
         )
+
+    effective_score = score_val
+    if not signals and normalized_semantic_score is not None:
+        effective_score = max(score_val, _validate_score(normalized_semantic_score))
 
     if signals:
         total_penalty = min(_MAX_TOTAL_PENALTY, sum(sig.penalty for sig in signals))
         hybrid_score = max(-1.0, min(1.0, score_val - total_penalty))
-    elif matched_anchors and score_val >= 0.60:
+    elif matched_anchors and effective_score >= 0.60:
         corroboration_bonus = 0.08
-        hybrid_score = max(-1.0, min(1.0, score_val + corroboration_bonus))
+        hybrid_score = max(-1.0, min(1.0, effective_score + corroboration_bonus))
     else:
-        hybrid_score = score_val
+        hybrid_score = effective_score
 
     risk_flags = tuple(
         f"{sig.signal_type}: {sig.detail_a} != {sig.detail_b} ({sig.explanation})"
         for sig in signals
     )
-    human_review = bool(signals) or (0.60 <= score_val < 0.85)
+    cand_rec, cand_reason = (False, "")
+    if text_a is not None and text_b is not None:
+        cand_rec, cand_reason = evaluate_candidate_review(
+            text_a,
+            text_b,
+            hybrid_score,
+            bool(signals),
+            threshold=candidate_threshold,
+        )
+    human_review = bool(signals) or (0.60 <= effective_score < 0.85) or cand_rec
     return HybridMatchResult(
         semantic_score=score_val,
         hybrid_score=hybrid_score,
         detected_signals=tuple(signals),
         risk_flags=risk_flags,
         human_review_recommended=human_review,
+        candidate_review_recommended=cand_rec,
+        candidate_review_reason=cand_reason,
     )
 
 
-def analyze_pair_from_features(feat_a, feat_b, semantic_score):
+def analyze_pair_from_features(feat_a, feat_b, semantic_score, normalized_semantic_score=None):
     """Analyze pre-extracted RecordFeatures pair and return HybridMatchResult."""
     if feat_a.cleaned == feat_b.cleaned:
         return score_pair_comparison((), (), semantic_score, is_cleaned_identical=True)
     signals, matched_anchors = compare_record_features(feat_a, feat_b)
-    return score_pair_comparison(signals, matched_anchors, semantic_score, is_cleaned_identical=False)
+    return score_pair_comparison(
+        signals,
+        matched_anchors,
+        semantic_score,
+        is_cleaned_identical=False,
+        normalized_semantic_score=normalized_semantic_score,
+        text_a=feat_a.text,
+        text_b=feat_b.text,
+    )
 
 
-def analyze_pair(text_a, text_b, semantic_score, language_a=None, language_b=None):
+def analyze_pair(
+    text_a,
+    text_b,
+    semantic_score,
+    language_a=None,
+    language_b=None,
+    normalized_semantic_score=None,
+):
     """Analyze a text pair for critical differences and compute a hybrid match score."""
     score_val = _validate_inputs(text_a, text_b, semantic_score)
     feat_a = extract_record_features(text_a)
     feat_b = extract_record_features(text_b)
-    return analyze_pair_from_features(feat_a, feat_b, score_val)
+    return analyze_pair_from_features(
+        feat_a,
+        feat_b,
+        score_val,
+        normalized_semantic_score=normalized_semantic_score,
+    )

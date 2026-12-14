@@ -28,7 +28,7 @@ from eval_utils import (
     evaluate_by_category,
     evaluate_threshold_sweep,
 )
-from hybrid_matching import analyze_pair
+from hybrid_matching import analyze_pair, normalize_domain_terminology
 from model_utils import DEFAULT_MODEL_NAME, ModelLoadError, load_sentence_transformer
 from pipeline_utils import (
     PipelineExecutionError,
@@ -329,19 +329,55 @@ def _score_eligible_pairs(prepared_entries, encode_fn, similarity_fn=cosine_simi
     )
     sim_matrix = _normalize_identical_cleaned_similarity(sim_matrix, unique_texts)
 
-    scored_entries = []
+    # Optional domain-normalized view for unique texts containing expanded abbreviations
+    norm_unique_eval = []
+    norm_changed_pairs = []
     for entry in eligible_entries:
+        na = clean_text(normalize_domain_terminology(entry["eval_text_a"]))
+        nb = clean_text(normalize_domain_terminology(entry["eval_text_b"]))
+        norm_unique_eval.append((na, nb))
+        if na != entry["cleaned_a"]:
+            norm_changed_pairs.append(na)
+        if nb != entry["cleaned_b"]:
+            norm_changed_pairs.append(nb)
+
+    norm_scores_by_text = {}
+    unique_norm_texts = list(dict.fromkeys(norm_changed_pairs))
+    if unique_norm_texts:
+        try:
+            norm_sub = _generate_validated_embeddings(unique_norm_texts, encode_fn)
+            norm_sub_arr = np.asarray(norm_sub, dtype=float)
+            if norm_sub_arr.ndim == 2 and norm_sub_arr.shape == (len(unique_norm_texts), embedding_dim):
+                all_norm_texts = unique_texts + unique_norm_texts
+                all_norm_embs = np.vstack([emb_array, norm_sub_arr])
+                norm_idx = {t: idx for idx, t in enumerate(all_norm_texts)}
+                full_norm_sim = _compute_validated_similarity(
+                    all_norm_embs,
+                    expected_count=len(all_norm_texts),
+                    similarity_fn=similarity_fn,
+                )
+                norm_scores_by_text = (norm_idx, full_norm_sim)
+        except (PipelineExecutionError, ValueError, TypeError):
+            norm_scores_by_text = {}
+
+    scored_entries = []
+    for entry, (na, nb) in zip(eligible_entries, norm_unique_eval):
         idx_a = index_by_text[entry["cleaned_a"]]
         idx_b = index_by_text[entry["cleaned_b"]]
         score = float(sim_matrix[idx_a][idx_b])
         if idx_a == idx_b and (1.0 - SCORE_OVERSHOOT_TOLERANCE) <= score <= 1.0:
             score = 1.0
+        norm_score = None
+        if norm_scores_by_text and (na != entry["cleaned_a"] or nb != entry["cleaned_b"]):
+            n_idx, n_sim = norm_scores_by_text
+            norm_score = float(n_sim[n_idx[na]][n_idx[nb]])
         hybrid_res = analyze_pair(
             entry["eval_text_a"],
             entry["eval_text_b"],
             score,
             language_a=entry["pair"]["language_a"],
             language_b=entry["pair"]["language_b"],
+            normalized_semantic_score=norm_score,
         )
         scored_entries.append(
             {
@@ -350,6 +386,8 @@ def _score_eligible_pairs(prepared_entries, encode_fn, similarity_fn=cosine_simi
                 "hybrid_score": hybrid_res.hybrid_score,
                 "risk_flags": list(hybrid_res.risk_flags),
                 "human_review_recommended": hybrid_res.human_review_recommended,
+                "candidate_review_recommended": hybrid_res.candidate_review_recommended,
+                "candidate_review_reason": hybrid_res.candidate_review_reason,
             }
         )
 
@@ -513,6 +551,19 @@ def run_benchmark_evaluation(
             "human_review_count": sum(
                 1 for entry in scored_entries if entry["human_review_recommended"]
             ),
+            "candidate_review_count": sum(
+                1 for entry in scored_entries if entry.get("candidate_review_recommended")
+            ),
+            "candidate_review_tp": sum(
+                1
+                for entry in scored_entries
+                if entry.get("candidate_review_recommended") and entry["pair"]["label"] == 1
+            ),
+            "candidate_review_fp": sum(
+                1
+                for entry in scored_entries
+                if entry.get("candidate_review_recommended") and entry["pair"]["label"] == 0
+            ),
             "key_categories": {
                 cat: {
                     "semantic_only": category_at_default[cat],
@@ -564,6 +615,12 @@ def run_benchmark_evaluation(
                 "risk_flags": scored["risk_flags"] if scored is not None else [],
                 "human_review_recommended": (
                     scored["human_review_recommended"] if scored is not None else False
+                ),
+                "candidate_review_recommended": (
+                    scored.get("candidate_review_recommended", False) if scored is not None else False
+                ),
+                "candidate_review_reason": (
+                    scored.get("candidate_review_reason", "") if scored is not None else ""
                 ),
                 "translation_status_a": entry["status_a"],
                 "translation_status_b": entry["status_b"],
@@ -714,7 +771,9 @@ def format_console_report(report):
             )
             lines.append(
                 f"Risk-flagged pairs: {summary['flagged_pair_count']}/{report['evaluated_count']} | "
-                f"Human-review recommended: {summary['human_review_count']}/{report['evaluated_count']}"
+                f"Human-review recommended: {summary['human_review_count']}/{report['evaluated_count']} | "
+                f"Candidate review (sub-threshold): {summary.get('candidate_review_count', 0)} "
+                f"(TP={summary.get('candidate_review_tp', 0)}, FP={summary.get('candidate_review_fp', 0)})"
             )
             for label_name, sem_m, hyb_m in [
                 ("OVERALL", summary["semantic_only_overall"], summary["hybrid_overall"]),
