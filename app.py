@@ -28,13 +28,42 @@ from export_utils import (
 from graph_utils import MAX_GRAPH_EDGES, MAX_GRAPH_NODES, select_graph_subgraph
 from html_utils import (
     build_cluster_card_html,
+    build_csv_row_card_html,
     build_graph_node_attrs,
     build_match_card_html,
     clean_html_for_markdown,
+    escape_html,
 )
 from hybrid_matching import analyze_pair
 from model_utils import DEFAULT_MODEL_NAME, ModelLoadError, load_sentence_transformer
 from pipeline_utils import run_analysis_pipeline, PipelineExecutionError, classify_match_severity, compute_connected_clusters, extract_conflict_review_pairs, extract_semantic_candidate_review_pairs, extract_threshold_pairs, validate_records_for_analysis
+from review_utils import (
+    CRITICAL_DECISION_KEEP_A,
+    CRITICAL_DECISION_KEEP_B,
+    CRITICAL_DECISION_KEEP_BOTH,
+    CRITICAL_DECISION_PENDING,
+    GROUP_ACTION_KEEP_ALL,
+    GROUP_ACTION_KEEP_MULTIPLE,
+    GROUP_ACTION_KEEP_ONE,
+    GROUP_ACTION_NOT_DUPLICATES,
+    GROUP_ACTION_PENDING,
+    POTENTIAL_DECISION_CONFIRM,
+    POTENTIAL_DECISION_LATER,
+    POTENTIAL_DECISION_REJECT,
+    build_csv_review_plan,
+    compute_review_progress,
+    create_empty_review_decisions,
+    ensure_review_decisions_for_run,
+    get_confirmed_group_decision,
+    get_critical_difference_decision,
+    get_potential_match_decision,
+    is_confirmed_group_resolved,
+    is_critical_difference_resolved,
+    is_potential_match_resolved,
+    set_confirmed_group_decision,
+    set_critical_difference_decision,
+    set_potential_match_decision,
+)
 from text_utils import clean_text
 from translation_utils import STATUS_SKIPPED_DISABLED, translate_records
 from upload_utils import (
@@ -92,6 +121,9 @@ def clear_analysis_state():
     st.session_state["original_data"] = None
     st.session_state["record_indices"] = None
     st.session_state["csv_dataset"] = None
+    st.session_state["csv_review_decisions"] = create_empty_review_decisions(
+        st.session_state.get("run_id", 0)
+    )
     st.session_state["keywords"] = {}
     st.session_state["translation_summary"] = None
     st.session_state["_cached_graph_key"] = None
@@ -115,6 +147,7 @@ _DEFAULTS = {
     "original_data": None,
     "record_indices": None,
     "csv_dataset": None,
+    "csv_review_decisions": create_empty_review_decisions(0),
     "keywords": {},
     "translation_summary": None,
     "_cached_graph_key": None,
@@ -1090,6 +1123,9 @@ def _execute_pipeline_for_records(
             st.session_state["translation_summary"] = translation_summary
             st.session_state["input_source_name"] = source_name
             st.session_state["run_id"] += 1
+            st.session_state["csv_review_decisions"] = create_empty_review_decisions(
+                st.session_state["run_id"]
+            )
             st.session_state["_review_focus_notice"] = False
             status_indicator.update(label="Analysis Complete", state="complete", expanded=False)
             return True
@@ -1449,6 +1485,541 @@ def _render_critical_differences_section(ctx):
         st.info(
             f"Showing top {max_displayed_alerts} of {len(blocked_review_pairs)} critical-difference alerts."
         )
+
+
+def _get_csv_review_decisions():
+    """Return active CSV review decisions synchronized to the current run_id."""
+    run_id = int(st.session_state.get("run_id", 0))
+    state = ensure_review_decisions_for_run(
+        st.session_state.get("csv_review_decisions"),
+        run_id,
+    )
+    st.session_state["csv_review_decisions"] = state
+    return state
+
+
+def _on_csv_group_action_change(group_row_indices, action_key, one_key, multi_keys):
+    state = _get_csv_review_decisions()
+    action = st.session_state.get(action_key, GROUP_ACTION_PENDING)
+    if action == GROUP_ACTION_KEEP_ONE:
+        selected = st.session_state.get(one_key)
+        kept = (selected,) if selected is not None else ()
+        set_confirmed_group_decision(state, group_row_indices, GROUP_ACTION_KEEP_ONE, kept)
+    elif action == GROUP_ACTION_KEEP_MULTIPLE:
+        selected = [row_idx for row_idx, cb_key in multi_keys if st.session_state.get(cb_key, False)]
+        set_confirmed_group_decision(state, group_row_indices, GROUP_ACTION_KEEP_MULTIPLE, selected)
+    else:
+        set_confirmed_group_decision(state, group_row_indices, action)
+
+
+def _on_csv_keep_one_button(group_row_indices, row_idx, action_key, one_key):
+    state = _get_csv_review_decisions()
+    set_confirmed_group_decision(state, group_row_indices, GROUP_ACTION_KEEP_ONE, (row_idx,))
+    st.session_state[action_key] = GROUP_ACTION_KEEP_ONE
+    st.session_state[one_key] = row_idx
+
+
+def _on_csv_group_one_select(group_row_indices, one_key):
+    state = _get_csv_review_decisions()
+    selected = st.session_state.get(one_key)
+    kept = (selected,) if selected is not None else ()
+    set_confirmed_group_decision(state, group_row_indices, GROUP_ACTION_KEEP_ONE, kept)
+
+
+def _on_csv_group_multi_change(group_row_indices, multi_keys):
+    state = _get_csv_review_decisions()
+    selected = [row_idx for row_idx, cb_key in multi_keys if st.session_state.get(cb_key, False)]
+    set_confirmed_group_decision(state, group_row_indices, GROUP_ACTION_KEEP_MULTIPLE, selected)
+
+
+def _on_csv_potential_change(row_idx_a, row_idx_b, pot_key, pot_keep_key):
+    state = _get_csv_review_decisions()
+    decision = st.session_state.get(pot_key, POTENTIAL_DECISION_LATER)
+    kept = ()
+    if decision == POTENTIAL_DECISION_CONFIRM:
+        keep_choice = st.session_state.get(pot_keep_key, "undecided")
+        if keep_choice == "keep_a":
+            kept = (row_idx_a,)
+        elif keep_choice == "keep_b":
+            kept = (row_idx_b,)
+        elif keep_choice == "keep_both":
+            kept = (row_idx_a, row_idx_b)
+    set_potential_match_decision(state, row_idx_a, row_idx_b, decision, kept)
+
+
+def _on_csv_critical_change(row_idx_a, row_idx_b, crit_key):
+    state = _get_csv_review_decisions()
+    decision = st.session_state.get(crit_key, CRITICAL_DECISION_PENDING)
+    set_critical_difference_decision(state, row_idx_a, row_idx_b, decision)
+
+
+def _format_group_status_label(decision_entry, row_number_by_idx):
+    action = decision_entry["action"]
+    kept = decision_entry["kept_row_indices"]
+    if action == GROUP_ACTION_KEEP_ONE and len(kept) == 1:
+        return "badge-high", f"Resolved: Keep Record #{row_number_by_idx[kept[0]]}"
+    if action == GROUP_ACTION_KEEP_MULTIPLE and kept:
+        nums = ", ".join(f"#{row_number_by_idx[idx]}" for idx in kept)
+        return "badge-high", f"Resolved: Keep Records {nums}"
+    if action == GROUP_ACTION_KEEP_ALL:
+        return "badge-high", "Resolved: Keep All Records"
+    if action == GROUP_ACTION_NOT_DUPLICATES:
+        return "badge-high", "Resolved: Not Duplicates"
+    return "badge-review", "Pending Your Decision"
+
+
+def _render_csv_side_by_side_rows(rows, headers, row_status_fn=None, action_button_fn=None):
+    """Render complete original CSV rows side by side in columns (up to 3 per row)."""
+    for start in range(0, len(rows), 3):
+        chunk = rows[start : start + 3]
+        cols = st.columns(len(chunk), gap="medium")
+        for col, row in zip(cols, chunk):
+            with col:
+                status_text, badge_class = (
+                    row_status_fn(row)
+                    if row_status_fn is not None
+                    else (None, "badge-low")
+                )
+                render_html(
+                    build_csv_row_card_html(
+                        row,
+                        headers,
+                        status_text=status_text,
+                        badge_class=badge_class,
+                    )
+                )
+                if action_button_fn is not None:
+                    action_button_fn(row)
+
+
+def _render_csv_review_workflow(ctx):
+    """Render the plain-language CSV review workflow: Overview -> Confirmed -> Unique -> Needs Review."""
+    csv_dataset = ctx["csv_dataset"]
+    decisions_state = _get_csv_review_decisions()
+    run_id = int(st.session_state.get("run_id", 0))
+
+    review_plan = build_csv_review_plan(
+        csv_dataset=csv_dataset,
+        record_indices=ctx["record_indices"],
+        groups=ctx["groups"],
+        raw_similarity_matrix=ctx["raw_similarity_matrix"],
+        similarity_matrix=ctx["similarity_matrix"],
+        pair_analyses=ctx["pair_analyses"],
+        candidate_review_pairs=ctx["candidate_review_pairs"],
+        blocked_review_pairs=ctx["blocked_review_pairs"],
+        item_keywords=ctx["item_keywords"],
+    )
+    progress = compute_review_progress(review_plan, decisions_state)
+    row_number_by_idx = {row.row_index: row.record_number for row in csv_dataset.rows}
+
+    if progress.total_decisions_required == 0:
+        render_html(
+            f"""
+            <div class="summary-callout">
+                <strong>Review Complete:</strong> No duplicate groups, borderline matches, or factual conflicts were found across all <strong>{csv_dataset.total_rows}</strong> original CSV row(s). Every original row is preserved intact.
+            </div>
+            """
+        )
+    elif progress.remaining_decisions == 0:
+        render_html(
+            f"""
+            <div class="summary-callout">
+                <strong>All Decisions Complete:</strong> Resolved <strong>{progress.resolved_decisions} of {progress.total_decisions_required}</strong> review item(s) ({progress.resolved_groups}/{progress.total_groups} duplicate group(s) and {progress.resolved_review_items}/{progress.total_review_items} item(s) needing review). Your original CSV data remains untouched.
+            </div>
+            """
+        )
+    else:
+        render_html(
+            f"""
+            <div class="summary-callout">
+                <strong>Review Progress:</strong> <strong>{progress.resolved_groups} of {progress.total_groups}</strong> duplicate group(s) resolved &middot; <strong>{progress.remaining_decisions}</strong> total decision(s) remaining ({progress.resolved_decisions} of {progress.total_decisions_required} completed). No records are changed or deleted automatically.
+            </div>
+            """
+        )
+
+    tab_overview, tab_confirmed, tab_unique, tab_needs_review = st.tabs([
+        "Overview",
+        f"Confirmed Duplicates ({len(review_plan.confirmed_groups)})",
+        f"Unique Records ({len(review_plan.unique_row_indices)})",
+        f"Needs Review ({progress.total_review_items})",
+    ])
+
+    with tab_overview:
+        render_html(
+            f"""
+            <div class="kpi-container">
+                <div class="kpi-card kpi-card-blue">
+                    <div class="kpi-value">{csv_dataset.total_rows}</div>
+                    <div class="kpi-label">Original CSV Rows</div>
+                    <div class="kpi-subtext">{csv_dataset.column_count} column(s) preserved verbatim</div>
+                </div>
+                <div class="kpi-card kpi-card-green">
+                    <div class="kpi-value">{progress.resolved_groups} / {progress.total_groups}</div>
+                    <div class="kpi-label">Duplicate Groups Resolved</div>
+                    <div class="kpi-subtext">{progress.remaining_groups} group(s) remaining</div>
+                </div>
+                <div class="kpi-card kpi-card-blue">
+                    <div class="kpi-value">{len(review_plan.unique_row_indices)}</div>
+                    <div class="kpi-label">Unique Records</div>
+                    <div class="kpi-subtext">Retained automatically by default</div>
+                </div>
+                <div class="kpi-card kpi-card-review">
+                    <div class="kpi-value">{progress.remaining_decisions}</div>
+                    <div class="kpi-label">Decisions Remaining</div>
+                    <div class="kpi-subtext">{progress.resolved_review_items} of {progress.total_review_items} review item(s) resolved</div>
+                </div>
+            </div>
+            """
+        )
+        render_html(
+            """
+            <div class="info-cards-grid">
+                <div class="soft-info-card">
+                    <h4>1. Confirmed Duplicates</h4>
+                    <p>Compare complete matching rows side by side and choose which record(s) to keep, keep all records, or mark a group as not duplicates.</p>
+                </div>
+                <div class="soft-info-card">
+                    <h4>2. Unique Records</h4>
+                    <p>Records with no duplicate matches or conflicts are shown separately and kept by default.</p>
+                </div>
+                <div class="soft-info-card">
+                    <h4>3. Needs Review</h4>
+                    <p>Borderline Potential Matches and blocked Critical Differences require your explicit decision before any action is taken.</p>
+                </div>
+                <div class="soft-info-card">
+                    <h4>4. Safe Original Data</h4>
+                    <p>Original CSV rows, columns, and record numbers remain untouched throughout review. Your decisions stay saved as you move between tabs or pages.</p>
+                </div>
+            </div>
+            """
+        )
+
+    with tab_confirmed:
+        render_html("<h3 class='section-heading'>Confirmed Duplicate Groups</h3>")
+        render_html(
+            f"<p class='section-desc'>{progress.resolved_groups} of {progress.total_groups} group(s) resolved ({progress.remaining_groups} remaining). Review complete original rows side by side and choose what to keep &mdash; nothing is selected or removed automatically.</p>"
+        )
+        if not review_plan.confirmed_groups:
+            st.info("No confirmed duplicate groups were found in this CSV upload.")
+        else:
+            group_action_labels = {
+                GROUP_ACTION_PENDING: "Not decided yet",
+                GROUP_ACTION_KEEP_ONE: "Keep this record (choose one)",
+                GROUP_ACTION_KEEP_MULTIPLE: "Keep multiple selected records",
+                GROUP_ACTION_KEEP_ALL: "Keep all records",
+                GROUP_ACTION_NOT_DUPLICATES: "Mark the group as not duplicates",
+            }
+            group_action_options = list(group_action_labels.keys())
+
+            for grp in review_plan.confirmed_groups:
+                decision = get_confirmed_group_decision(decisions_state, grp.row_indices)
+                resolved = is_confirmed_group_resolved(decision)
+                status_badge_cls, status_text = _format_group_status_label(
+                    decision,
+                    row_number_by_idx,
+                )
+                key_suffix = "_".join(str(idx) for idx in grp.row_indices)
+                action_key = f"_rev_grp_action_{run_id}_{key_suffix}"
+                one_key = f"_rev_grp_one_{run_id}_{key_suffix}"
+                multi_keys = [
+                    (row.row_index, f"_rev_grp_multi_{run_id}_{key_suffix}_{row.row_index}")
+                    for row in grp.rows
+                ]
+
+                if action_key not in st.session_state:
+                    st.session_state[action_key] = decision["action"]
+                if one_key not in st.session_state:
+                    st.session_state[one_key] = (
+                        decision["kept_row_indices"][0]
+                        if decision["action"] == GROUP_ACTION_KEEP_ONE
+                        and len(decision["kept_row_indices"]) == 1
+                        else None
+                    )
+                for row_idx, cb_key in multi_keys:
+                    if cb_key not in st.session_state:
+                        st.session_state[cb_key] = (
+                            decision["action"] == GROUP_ACTION_KEEP_MULTIPLE
+                            and row_idx in decision["kept_row_indices"]
+                        )
+
+                with st.container(border=True):
+                    render_html(
+                        f"""
+                        <div class="match-header" style="margin-bottom:0.55rem;">
+                            <strong style="font-size:1rem; color:#0F172A;">Duplicate Group #{grp.group_number} ({len(grp.rows)} records)</strong>
+                            <span class="match-badge {escape_html(status_badge_cls)}">{escape_html(status_text)}</span>
+                        </div>
+                        """
+                    )
+
+                    pair_lines = []
+                    for pd_item in grp.pair_details:
+                        pair_lines.append(
+                            f'<div style="font-size:0.84rem; color:#334155; margin-bottom:0.25rem;">'
+                            f'<strong>Record #{pd_item.record_number_a} &harr; Record #{pd_item.record_number_b}:</strong> '
+                            f'Hybrid Score <strong>{pd_item.hybrid_score:.2f}</strong> &middot; '
+                            f'Semantic Similarity <strong>{pd_item.semantic_score:.2f}</strong> &mdash; '
+                            f'{escape_html(pd_item.explanation)}'
+                            f'</div>'
+                        )
+                    render_html("".join(pair_lines))
+
+                    def _row_status(row, _dec=decision, _res=resolved):
+                        act = _dec["action"]
+                        kept = _dec["kept_row_indices"]
+                        if act == GROUP_ACTION_KEEP_ALL or act == GROUP_ACTION_NOT_DUPLICATES:
+                            return "Kept", "badge-high"
+                        if act in (GROUP_ACTION_KEEP_ONE, GROUP_ACTION_KEEP_MULTIPLE) and _res:
+                            if row.row_index in kept:
+                                return "Selected to Keep", "badge-high"
+                            return "Not Selected", "badge-low"
+                        return "Pending Decision", "badge-review"
+
+                    def _row_button(row, _grp=grp, _ak=action_key, _ok=one_key):
+                        st.button(
+                            f"Keep this record (#{row.record_number})",
+                            key=f"_rev_btn_keep_{run_id}_{key_suffix}_{row.row_index}",
+                            type="secondary",
+                            width="stretch",
+                            on_click=_on_csv_keep_one_button,
+                            args=(_grp.row_indices, row.row_index, _ak, _ok),
+                        )
+
+                    _render_csv_side_by_side_rows(
+                        grp.rows,
+                        csv_dataset.headers,
+                        row_status_fn=_row_status,
+                        action_button_fn=_row_button,
+                    )
+
+                    st.radio(
+                        f"Decision for Duplicate Group #{grp.group_number}",
+                        options=group_action_options,
+                        format_func=lambda opt: group_action_labels[opt],
+                        key=action_key,
+                        horizontal=True,
+                        on_change=_on_csv_group_action_change,
+                        args=(grp.row_indices, action_key, one_key, multi_keys),
+                    )
+
+                    selected_action = st.session_state.get(action_key, decision["action"])
+                    if selected_action == GROUP_ACTION_KEEP_ONE:
+                        st.radio(
+                            f"Select the one record to keep in Group #{grp.group_number}",
+                            options=[row.row_index for row in grp.rows],
+                            index=None,
+                            format_func=lambda r_idx: f"Record #{row_number_by_idx[r_idx]}",
+                            key=one_key,
+                            horizontal=True,
+                            on_change=_on_csv_group_one_select,
+                            args=(grp.row_indices, one_key),
+                        )
+                    elif selected_action == GROUP_ACTION_KEEP_MULTIPLE:
+                        st.caption("Select the records you want to keep in this group:")
+                        cb_cols = st.columns(min(len(grp.rows), 4), gap="small")
+                        for idx_pos, (row, (_, cb_key)) in enumerate(zip(grp.rows, multi_keys)):
+                            with cb_cols[idx_pos % len(cb_cols)]:
+                                st.checkbox(
+                                    f"Keep Record #{row.record_number}",
+                                    key=cb_key,
+                                    on_change=_on_csv_group_multi_change,
+                                    args=(grp.row_indices, multi_keys),
+                                )
+
+    with tab_unique:
+        render_html("<h3 class='section-heading'>Unique Records (Retained by Default)</h3>")
+        render_html(
+            "<p class='section-desc'>These original CSV rows had no duplicate matches or factual conflicts and are retained by default.</p>"
+        )
+        if not review_plan.unique_row_indices:
+            st.info("Every row in this CSV appeared in a duplicate group or review item.")
+        else:
+            if review_plan.analyzed_unique_row_indices:
+                unique_rows = [
+                    csv_dataset.row_for_row_index(idx)
+                    for idx in review_plan.analyzed_unique_row_indices
+                ]
+                _render_csv_side_by_side_rows(
+                    unique_rows,
+                    csv_dataset.headers,
+                    row_status_fn=lambda _r: ("Retained by default", "badge-high"),
+                )
+            if review_plan.unanalyzed_row_indices:
+                st.caption(
+                    "Original CSV rows with empty or non-text first-column values (preserved and retained by default):"
+                )
+                skipped_rows = [
+                    csv_dataset.row_for_row_index(idx)
+                    for idx in review_plan.unanalyzed_row_indices
+                ]
+                _render_csv_side_by_side_rows(
+                    skipped_rows,
+                    csv_dataset.headers,
+                    row_status_fn=lambda _r: ("Retained by default", "badge-low"),
+                )
+
+    with tab_needs_review:
+        render_html("<h3 class='section-heading'>Needs Review</h3>")
+        render_html(
+            f"<p class='section-desc'>{progress.resolved_review_items} of {progress.total_review_items} review item(s) resolved ({progress.remaining_review_items} remaining). Borderline matches and factual conflicts are never merged or removed automatically.</p>"
+        )
+
+        render_html("<h4 class='section-heading'>Potential Matches (Borderline Candidates)</h4>")
+        if not review_plan.potential_matches:
+            st.info("No borderline potential matches requiring review were detected.")
+        else:
+            pot_labels = {
+                POTENTIAL_DECISION_LATER: "Leave for later",
+                POTENTIAL_DECISION_CONFIRM: "Confirm as duplicates",
+                POTENTIAL_DECISION_REJECT: "Reject the match",
+            }
+            pot_options = list(pot_labels.keys())
+            for item in review_plan.potential_matches:
+                pot_dec = get_potential_match_decision(
+                    decisions_state,
+                    item.row_index_a,
+                    item.row_index_b,
+                )
+                pot_resolved = is_potential_match_resolved(pot_dec)
+                pot_key = f"_rev_pot_{run_id}_{item.row_index_a}_{item.row_index_b}"
+                pot_keep_key = f"_rev_pot_keep_{run_id}_{item.row_index_a}_{item.row_index_b}"
+
+                if pot_key not in st.session_state:
+                    st.session_state[pot_key] = pot_dec["decision"]
+                if pot_keep_key not in st.session_state:
+                    kept_p = pot_dec["kept_row_indices"]
+                    if kept_p == (item.row_index_a,):
+                        st.session_state[pot_keep_key] = "keep_a"
+                    elif kept_p == (item.row_index_b,):
+                        st.session_state[pot_keep_key] = "keep_b"
+                    elif kept_p == (item.row_index_a, item.row_index_b):
+                        st.session_state[pot_keep_key] = "keep_both"
+                    else:
+                        st.session_state[pot_keep_key] = "undecided"
+
+                badge_cls = "badge-high" if pot_resolved else "badge-review"
+                if pot_dec["decision"] == POTENTIAL_DECISION_CONFIRM:
+                    badge_txt = "Confirmed as Duplicates"
+                elif pot_dec["decision"] == POTENTIAL_DECISION_REJECT:
+                    badge_txt = "Rejected (Not Duplicates)"
+                else:
+                    badge_txt = "Left for Later (Not Auto-Grouped)"
+
+                with st.container(border=True):
+                    render_html(
+                        f"""
+                        <div class="match-header" style="margin-bottom:0.5rem;">
+                            <strong style="font-size:0.96rem; color:#0F172A;">Potential Match #{item.review_number}: Record #{item.row_a.record_number} &harr; Record #{item.row_b.record_number}</strong>
+                            <span class="match-badge {badge_cls}">{escape_html(badge_txt)}</span>
+                        </div>
+                        <div style="font-size:0.84rem; color:#334155; margin-bottom:0.5rem;">
+                            <strong>Hybrid Score:</strong> {item.hybrid_score:.3f} &middot;
+                            <strong>Semantic Similarity:</strong> {item.semantic_score:.3f} &middot;
+                            <strong>Why flagged:</strong> {escape_html(item.reason)}
+                        </div>
+                        """
+                    )
+                    _render_csv_side_by_side_rows(
+                        [item.row_a, item.row_b],
+                        csv_dataset.headers,
+                    )
+                    st.radio(
+                        f"Decision for Potential Match #{item.review_number}",
+                        options=pot_options,
+                        format_func=lambda opt: pot_labels[opt],
+                        key=pot_key,
+                        horizontal=True,
+                        on_change=_on_csv_potential_change,
+                        args=(item.row_index_a, item.row_index_b, pot_key, pot_keep_key),
+                    )
+                    if st.session_state.get(pot_key, pot_dec["decision"]) == POTENTIAL_DECISION_CONFIRM:
+                        keep_labels = {
+                            "undecided": "Decide which record to keep later (both retained)",
+                            "keep_a": f"Keep Record #{item.row_a.record_number} only",
+                            "keep_b": f"Keep Record #{item.row_b.record_number} only",
+                            "keep_both": "Keep both records",
+                        }
+                        st.radio(
+                            f"Which record to keep for Potential Match #{item.review_number}",
+                            options=list(keep_labels.keys()),
+                            format_func=lambda opt: keep_labels[opt],
+                            key=pot_keep_key,
+                            horizontal=True,
+                            on_change=_on_csv_potential_change,
+                            args=(item.row_index_a, item.row_index_b, pot_key, pot_keep_key),
+                        )
+
+        render_html("<h4 class='section-heading' style='margin-top:1rem;'>Critical Differences (Protected Conflicts)</h4>")
+        if not review_plan.critical_differences:
+            st.success("No critical factual conflicts were flagged across similar records.")
+        else:
+            for item in review_plan.critical_differences:
+                crit_dec = get_critical_difference_decision(
+                    decisions_state,
+                    item.row_index_a,
+                    item.row_index_b,
+                )
+                crit_resolved = is_critical_difference_resolved(crit_dec)
+                crit_key = f"_rev_crit_{run_id}_{item.row_index_a}_{item.row_index_b}"
+                if crit_key not in st.session_state:
+                    st.session_state[crit_key] = crit_dec["decision"]
+
+                crit_labels = {
+                    CRITICAL_DECISION_PENDING: "Not decided yet (requires explicit decision)",
+                    CRITICAL_DECISION_KEEP_BOTH: "Keep both records separate",
+                    CRITICAL_DECISION_KEEP_A: f"Treat as duplicates — keep Record #{item.row_a.record_number} only",
+                    CRITICAL_DECISION_KEEP_B: f"Treat as duplicates — keep Record #{item.row_b.record_number} only",
+                }
+                crit_options = list(crit_labels.keys())
+
+                conflict_parts = []
+                for sig in item.detected_signals:
+                    conflict_parts.append(
+                        f"{sig.get('signal_type', 'difference')}: "
+                        f"{sig.get('detail_a', '')} != {sig.get('detail_b', '')}"
+                    )
+                conflict_summary = "; ".join(conflict_parts) if conflict_parts else "Factual conflict detected"
+                risk_summary = " | ".join(item.risk_flags) if item.risk_flags else "Protected from automatic merge"
+
+                badge_cls = "badge-high" if crit_resolved else "badge-danger"
+                badge_txt = (
+                    crit_labels[crit_dec["decision"]]
+                    if crit_resolved
+                    else "Protected — Explicit Decision Required"
+                )
+
+                with st.container(border=True):
+                    render_html(
+                        f"""
+                        <div class="match-header" style="margin-bottom:0.5rem;">
+                            <strong style="font-size:0.96rem; color:#0F172A;">Critical Difference #{item.alert_number}: Record #{item.row_a.record_number} &harr; Record #{item.row_b.record_number}</strong>
+                            <span class="match-badge {badge_cls}">{escape_html(badge_txt)}</span>
+                        </div>
+                        <div style="font-size:0.84rem; color:#334155; margin-bottom:0.35rem;">
+                            <strong>Hybrid Score:</strong> {item.hybrid_score:.2f} &middot;
+                            <strong>Semantic Similarity:</strong> {item.semantic_score:.2f}
+                        </div>
+                        <div style="font-size:0.84rem; color:#B91C1C; margin-bottom:0.25rem;">
+                            <strong>Conflicting Values:</strong> {escape_html(conflict_summary)}
+                        </div>
+                        <div style="font-size:0.82rem; color:#64748B; margin-bottom:0.5rem;">
+                            <strong>Risk Details:</strong> {escape_html(risk_summary)}
+                        </div>
+                        """
+                    )
+                    _render_csv_side_by_side_rows(
+                        [item.row_a, item.row_b],
+                        csv_dataset.headers,
+                    )
+                    st.radio(
+                        f"Explicit decision for Critical Difference #{item.alert_number}",
+                        options=crit_options,
+                        format_func=lambda opt: crit_labels[opt],
+                        key=crit_key,
+                        horizontal=True,
+                        on_change=_on_csv_critical_change,
+                        args=(item.row_index_a, item.row_index_b, crit_key),
+                    )
 
 
 def _set_page(page_name):
@@ -1943,12 +2514,21 @@ elif active_page == "Analysis Results":
             )
         with header_cols[1]:
             with st.container(horizontal=True, horizontal_alignment="right", gap="small"):
-                st.button(
-                    "Review Results",
-                    type="secondary",
-                    key="results_review_focus",
-                    on_click=_focus_review_cb,
-                )
+                if ctx["csv_dataset"] is None:
+                    st.button(
+                        "Review Results",
+                        type="secondary",
+                        key="results_review_focus",
+                        on_click=_focus_review_cb,
+                    )
+                else:
+                    st.button(
+                        "New Analysis",
+                        type="secondary",
+                        key="results_new_analysis",
+                        on_click=_set_page,
+                        args=("Find Duplicates",),
+                    )
                 st.button(
                     "Download Reports",
                     type="primary",
@@ -1956,46 +2536,6 @@ elif active_page == "Analysis Results":
                     on_click=_set_page,
                     args=("Downloads",),
                 )
-
-        kpi_html = f"""
-        <div class="kpi-container">
-            <div class="kpi-card kpi-card-blue">
-                <div class="kpi-value">{total_records}</div>
-                <div class="kpi-label">Records Analyzed</div>
-                <div class="kpi-subtext">Original entries preserved</div>
-            </div>
-            <div class="kpi-card kpi-card-green">
-                <div class="kpi-value">{total_matches}</div>
-                <div class="kpi-label">Confirmed Duplicate Pairs</div>
-                <div class="kpi-subtext">In {total_groups} duplicate group(s) (&ge; {threshold:.2f})</div>
-            </div>
-            <div class="kpi-card kpi-card-review">
-                <div class="kpi-value">{potential_count}</div>
-                <div class="kpi-label">Potential Matches</div>
-                <div class="kpi-subtext">Needs human review</div>
-            </div>
-            <div class="kpi-card kpi-card-danger">
-                <div class="kpi-value">{critical_count}</div>
-                <div class="kpi-label">Critical Differences</div>
-                <div class="kpi-subtext">Factual conflicts kept separate</div>
-            </div>
-        </div>
-        """
-        render_html(kpi_html)
-
-        render_html(
-            f"""
-            <div class="summary-callout">
-                <strong>Summary:</strong> Analyzed <strong>{total_records}</strong> records &mdash; found <strong>{total_matches}</strong> confirmed duplicate pair(s) across <strong>{total_groups}</strong> group(s), <strong>{potential_count}</strong> potential match(es) requiring review, and <strong>{critical_count}</strong> critical difference(s) automatically kept separate.
-            </div>
-            """
-        )
-
-        if st.session_state.get("_review_focus_notice"):
-            st.info(
-                "Review each category below: Confirmed Duplicates (safe matches), Potential Matches (borderline candidates), "
-                "and Critical Differences (protected conflicts). When finished, click Download Reports."
-            )
 
         translation_summary = st.session_state.get("translation_summary")
         if translation_summary and translation_summary.fallback_count > 0:
@@ -2017,57 +2557,100 @@ elif active_page == "Analysis Results":
                 "You can optionally enable Google Translate in Advanced Settings."
             )
 
-        tab1, tab2, tab3, tab4 = st.tabs([
-            f"Confirmed Duplicates ({total_matches})",
-            f"Potential Matches ({potential_count})",
-            f"Critical Differences ({critical_count})",
-            "Advanced Analysis",
-        ])
+        if ctx["csv_dataset"] is not None:
+            _render_csv_review_workflow(ctx)
+        else:
+            kpi_html = f"""
+            <div class="kpi-container">
+                <div class="kpi-card kpi-card-blue">
+                    <div class="kpi-value">{total_records}</div>
+                    <div class="kpi-label">Records Analyzed</div>
+                    <div class="kpi-subtext">Original entries preserved</div>
+                </div>
+                <div class="kpi-card kpi-card-green">
+                    <div class="kpi-value">{total_matches}</div>
+                    <div class="kpi-label">Confirmed Duplicate Pairs</div>
+                    <div class="kpi-subtext">In {total_groups} duplicate group(s) (&ge; {threshold:.2f})</div>
+                </div>
+                <div class="kpi-card kpi-card-review">
+                    <div class="kpi-value">{potential_count}</div>
+                    <div class="kpi-label">Potential Matches</div>
+                    <div class="kpi-subtext">Needs human review</div>
+                </div>
+                <div class="kpi-card kpi-card-danger">
+                    <div class="kpi-value">{critical_count}</div>
+                    <div class="kpi-label">Critical Differences</div>
+                    <div class="kpi-subtext">Factual conflicts kept separate</div>
+                </div>
+            </div>
+            """
+            render_html(kpi_html)
 
-        with tab1:
-            _render_confirmed_duplicates_section(ctx)
-
-        with tab2:
-            _render_potential_matches_section(ctx)
-
-        with tab3:
-            _render_critical_differences_section(ctx)
-
-        with tab4:
-            render_html("<h3 class='section-heading'>Advanced Analysis</h3>")
             render_html(
-                "<p class='section-desc'>Inspect cluster relationships visually or review raw pairwise cosine similarity scores.</p>"
+                f"""
+                <div class="summary-callout">
+                    <strong>Summary:</strong> Analyzed <strong>{total_records}</strong> records &mdash; found <strong>{total_matches}</strong> confirmed duplicate pair(s) across <strong>{total_groups}</strong> group(s), <strong>{potential_count}</strong> potential match(es) requiring review, and <strong>{critical_count}</strong> critical difference(s) automatically kept separate.
+                </div>
+                """
             )
-            adv_btns = st.columns(3, gap="medium")
-            with adv_btns[0]:
-                st.button(
-                    "Open Full Similarity Graph",
-                    key="tab4_open_graph",
-                    width="stretch",
-                    on_click=_set_page,
-                    args=("Similarity Network Graph",),
-                )
-            with adv_btns[1]:
-                st.button(
-                    "Open Full Matrix View",
-                    key="tab4_open_matrix",
-                    width="stretch",
-                    on_click=_set_page,
-                    args=("Cosine Similarity Matrix",),
-                )
-            with adv_btns[2]:
-                st.button(
-                    "Open Advanced Settings",
-                    key="tab4_open_settings",
-                    width="stretch",
-                    on_click=_set_page,
-                    args=("Advanced Settings",),
+
+            if st.session_state.get("_review_focus_notice"):
+                st.info(
+                    "Review each category below: Confirmed Duplicates (safe matches), Potential Matches (borderline candidates), "
+                    "and Critical Differences (protected conflicts). When finished, click Download Reports."
                 )
 
-            render_html("<h4 class='section-heading'>Similarity Network Graph</h4>")
-            _render_graph_panel(ctx, checkbox_key="tab4_expand_graph")
-            render_html("<h4 class='section-heading'>Cosine Similarity Matrix</h4>")
-            _render_matrix_panel(ctx)
+            tab1, tab2, tab3, tab4 = st.tabs([
+                f"Confirmed Duplicates ({total_matches})",
+                f"Potential Matches ({potential_count})",
+                f"Critical Differences ({critical_count})",
+                "Advanced Analysis",
+            ])
+
+            with tab1:
+                _render_confirmed_duplicates_section(ctx)
+
+            with tab2:
+                _render_potential_matches_section(ctx)
+
+            with tab3:
+                _render_critical_differences_section(ctx)
+
+            with tab4:
+                render_html("<h3 class='section-heading'>Advanced Analysis</h3>")
+                render_html(
+                    "<p class='section-desc'>Inspect cluster relationships visually or review raw pairwise cosine similarity scores.</p>"
+                )
+                adv_btns = st.columns(3, gap="medium")
+                with adv_btns[0]:
+                    st.button(
+                        "Open Full Similarity Graph",
+                        key="tab4_open_graph",
+                        width="stretch",
+                        on_click=_set_page,
+                        args=("Similarity Network Graph",),
+                    )
+                with adv_btns[1]:
+                    st.button(
+                        "Open Full Matrix View",
+                        key="tab4_open_matrix",
+                        width="stretch",
+                        on_click=_set_page,
+                        args=("Cosine Similarity Matrix",),
+                    )
+                with adv_btns[2]:
+                    st.button(
+                        "Open Advanced Settings",
+                        key="tab4_open_settings",
+                        width="stretch",
+                        on_click=_set_page,
+                        args=("Advanced Settings",),
+                    )
+
+                render_html("<h4 class='section-heading'>Similarity Network Graph</h4>")
+                _render_graph_panel(ctx, checkbox_key="tab4_expand_graph")
+                render_html("<h4 class='section-heading'>Cosine Similarity Matrix</h4>")
+                _render_matrix_panel(ctx)
 
 
 elif active_page == "Downloads":

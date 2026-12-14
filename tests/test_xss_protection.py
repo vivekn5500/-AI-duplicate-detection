@@ -252,9 +252,11 @@ class TestAppIntegrationWiring(unittest.TestCase):
             imported_names,
             {
                 "build_cluster_card_html",
+                "build_csv_row_card_html",
                 "build_graph_node_attrs",
                 "build_match_card_html",
                 "clean_html_for_markdown",
+                "escape_html",
             },
         )
         self.assertNotIn("f'<div class=\"group-item\">• {original_data[i]}", app_source)

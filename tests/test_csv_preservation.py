@@ -331,8 +331,8 @@ class TestAppCsvPreservationAndWorkflowIsolation(unittest.TestCase):
                 self.assertEqual(at.session_state["record_indices"], [0, 3, 4])
 
                 results_md = "\n".join(m.value for m in at.markdown)
-                self.assertIn("(Record #1)", results_md)
-                self.assertIn("(Record #4)", results_md)
+                self.assertIn("Record #1", results_md)
+                self.assertIn("Record #4", results_md)
 
             # 2) Switching to Manual Text clears csv_dataset and preserves Manual workflow
             next(b for b in at.button if b.label == "DupDetector AI").click()

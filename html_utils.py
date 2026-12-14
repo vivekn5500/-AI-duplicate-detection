@@ -248,3 +248,36 @@ def build_graph_node_attrs(text, max_label_length=30):
     else:
         label_text = raw_text
     return label_text, escape_html(raw_text)
+
+
+def build_csv_row_card_html(row, headers, status_text=None, badge_class="badge-low"):
+    """Build an HTML card displaying every original header and cell for one CsvRowRecord."""
+    field_rows = []
+    for col_idx, cell_value in enumerate(row.cells):
+        raw_header = headers[col_idx] if col_idx < len(headers) else ""
+        header_label = raw_header if raw_header.strip() else f"Column {col_idx + 1}"
+        if cell_value == "":
+            cell_html = '<span style="color:#94A3B8; font-style:italic;">(empty)</span>'
+        else:
+            cell_html = f'<span style="color:#0F172A; word-break:break-word;">{escape_html(cell_value)}</span>'
+        field_rows.append(
+            f'<div style="display:flex; justify-content:space-between; gap:0.75rem; '
+            f'padding:0.28rem 0; border-bottom:1px solid #F1F5F9; font-size:0.84rem;">'
+            f'<strong style="color:#475569; flex:0 0 auto;">{escape_html(header_label)}</strong>'
+            f'<div style="text-align:right; flex:1 1 auto;">{cell_html}</div>'
+            f'</div>'
+        )
+    status_pill = (
+        f'<span class="match-badge {escape_html(badge_class)}">{escape_html(status_text)}</span>'
+        if status_text
+        else ""
+    )
+    return f"""
+    <div class="match-card" style="padding:0.85rem 1rem; margin-bottom:0.65rem;">
+        <div class="match-header" style="margin-bottom:0.45rem; padding-bottom:0.4rem;">
+            <strong style="color:#1D4ED8; font-size:0.9rem;">Record #{int(row.record_number)}</strong>
+            {status_pill}
+        </div>
+        {''.join(field_rows)}
+    </div>
+    """
