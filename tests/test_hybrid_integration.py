@@ -18,6 +18,13 @@ if str(REPO_ROOT) not in sys.path:
     sys.path.insert(0, str(REPO_ROOT))
 
 from html_utils import build_match_card_html, clean_html_for_markdown
+from hybrid_matching import (
+    HybridMatchingError,
+    analyze_pair,
+    compare_record_features,
+    compute_feature_adjustment_summary,
+    extract_record_features,
+)
 from model_utils import DEFAULT_MODEL_NAME, ModelLoadError, load_sentence_transformer
 from pipeline_utils import (
     compute_connected_clusters,
@@ -300,6 +307,112 @@ class TestAppHybridIntegrationAndState(unittest.TestCase):
             # Cross-lingual Hindi-English equivalent clusters together; USD 110k vs 145k does not
             hyb = at.session_state["hybrid_matrix"]
             self.assertEqual(compute_connected_clusters(hyb, 0.75), [[0, 1]])
+
+    def test_float32_overshoot_clamped_and_light_summary_matches_full(self):
+        # Tiny float32 dot-product overshoot (1.0000005 / -1.0000005) must clamp safely
+        res_hi = analyze_pair("Alpha service active.", "Alpha service active.", semantic_score=1.0000005)
+        self.assertEqual(res_hi.semantic_score, 1.0)
+        self.assertEqual(res_hi.hybrid_score, 1.0)
+
+        res_lo = analyze_pair("Alpha topic", "Beta topic", semantic_score=-1.0000005)
+        self.assertEqual(res_lo.semantic_score, -1.0)
+
+        with self.assertRaises(HybridMatchingError):
+            analyze_pair("Alpha topic", "Beta topic", semantic_score=1.01)
+
+        sample_texts = [
+            "PO-4418 issued to Northwind Supply on 2026-03-31 for USD 110,000.",
+            "PO-4920 issued to BluePeak Supply on April 15, 2026 for USD 145,000.",
+            "Return policy lasts fourteen days in Pune.",
+            "Return window is two weeks at Pune branch.",
+            "The application is approved for deployment.",
+            "The application is not approved for deployment.",
+        ]
+        feats = [extract_record_features(t) for t in sample_texts]
+        for i in range(len(feats)):
+            for j in range(i + 1, len(feats)):
+                signals, anchors = compare_record_features(feats[i], feats[j])
+                penalty, has_anchors, has_signals = compute_feature_adjustment_summary(feats[i], feats[j])
+                expected_penalty = min(0.55, sum(s.penalty for s in signals)) if signals else 0.0
+                self.assertAlmostEqual(penalty, expected_penalty, places=9)
+                self.assertEqual(has_anchors, bool(anchors) and not bool(signals))
+                self.assertEqual(has_signals, bool(signals))
+
+    def test_large_batch_sparse_metadata_preserves_exact_hybrid_matrix(self):
+        # N=160 (>150 large-dataset cutoff): unrelated low-similarity pairs keep exact hybrid_matrix scores
+        # without allocating full pair_analyses metadata unless actionable (>=0.55)
+        n = 160
+        records = [f"Order #{1000 + i} for USD {500 + i} in Pune." for i in range(n)]
+        rng = np.random.default_rng(7)
+        vecs = rng.normal(size=(n, 8)).astype(float)
+        # Force pair (0, 1) to high semantic similarity (salary/ID conflict) and (2, 3) identical low orthogonal noise
+        vecs[0] = np.array([1, 0, 0, 0, 0, 0, 0, 0], dtype=float)
+        vecs[1] = np.array([0.92, np.sqrt(1 - 0.92**2), 0, 0, 0, 0, 0, 0], dtype=float)
+        vecs[2] = np.array([0, 0, 1, 0, 0, 0, 0, 0], dtype=float)
+        vecs[3] = np.array([0, 0, 0, 1, 0, 0, 0, 0], dtype=float)
+
+        result = run_analysis_pipeline(
+            records=records,
+            translate_fn=lambda x: x,
+            clean_fn=clean_text,
+            encode_fn=lambda texts: vecs,
+            similarity_fn=cosine_similarity,
+            keyword_fn=lambda t: [],
+        )
+        hyb = result["hybrid_matrix"]
+        self.assertLess(float(hyb[0, 1]), 0.75)
+        self.assertIn((0, 1), result["pair_analyses"])
+        # Exact mathematical parity with standalone analyze_pair for low-similarity pair (2, 3)
+        expected_23 = analyze_pair(records[2], records[3], float(result["similarity_matrix"][2, 3])).hybrid_score
+        self.assertAlmostEqual(float(hyb[2, 3]), expected_23, places=9)
+
+    def test_oversized_manual_input_clears_state_without_empty_warning(self):
+        fake_model = Mock()
+        fake_model.encode.return_value = np.array([[1.0, 0.0], [1.0, 0.0]], dtype=float)
+
+        with patch("model_utils.SentenceTransformer", return_value=fake_model):
+            at = AppTest.from_file(APP_PATH, default_timeout=30)
+            at.run()
+            at.sidebar.text_area[0].set_value("Alpha item\nAlpha item")
+            at.sidebar.button[0].click()
+            at.run()
+            self.assertIsNotNone(at.session_state["similarity_matrix"])
+
+            oversized = "\n".join(f"Line {i}" for i in range(1001))
+            at.sidebar.text_area[0].set_value(oversized)
+            at.sidebar.button[0].click()
+            at.run()
+
+            self.assertEqual(list(at.exception), [])
+            self.assertIsNone(at.session_state["similarity_matrix"])
+            self.assertIsNone(at.session_state["hybrid_matrix"])
+            self.assertEqual(len(at.sidebar.error), 1)
+            self.assertIn("1000-record limit", at.sidebar.error[0].value)
+            # No misleading "Input channel is empty" warning alongside limit error
+            self.assertEqual(list(at.warning), [])
+
+    def test_large_match_display_caps_without_affecting_kpi_totals(self):
+        # 16 identical records produce 120 pairs (>100 display cap), KPI must still report 120 matches
+        n = 16
+        records = ["Identical compliance notice"] * n
+        vecs = np.tile(np.array([[1.0, 0.0, 0.0]], dtype=float), (n, 1))
+        fake_model = Mock()
+        fake_model.encode.return_value = vecs
+
+        with patch("model_utils.SentenceTransformer", return_value=fake_model):
+            at = AppTest.from_file(APP_PATH, default_timeout=30)
+            at.run()
+            at.sidebar.text_area[0].set_value("\n".join(records))
+            at.sidebar.button[0].click()
+            at.run()
+
+            self.assertEqual(list(at.exception), [])
+            md = "\n".join(m.value for m in at.markdown)
+            self.assertIn('<div class="kpi-value">120</div>', md)
+            self.assertTrue(
+                any("Showing first 100 of 120 matching pairs" in i.value for i in at.info),
+                f"Expected cap notice in {[i.value for i in at.info]}",
+            )
 
 
 if __name__ == "__main__":

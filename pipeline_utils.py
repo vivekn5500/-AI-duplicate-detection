@@ -8,7 +8,9 @@ import numpy as np
 
 from hybrid_matching import (
     HybridMatchingError,
+    _validate_score,
     compare_record_features,
+    compute_feature_adjustment_summary,
     extract_record_features,
     score_pair_comparison,
 )
@@ -363,6 +365,10 @@ def _extract_keywords_safely(cleaned_data, keyword_fn):
     return item_keywords
 
 
+_PAIR_METADATA_MIN_SCORE_FOR_LARGE_N = 0.55
+_LARGE_DATASET_THRESHOLD = 150
+
+
 def _compute_hybrid_analysis(similarity_matrix, eval_texts, cleaned_data):
     """Apply hybrid critical-difference matching across upper-triangle pairs."""
     n = len(cleaned_data)
@@ -379,44 +385,63 @@ def _compute_hybrid_analysis(similarity_matrix, eval_texts, cleaned_data):
                 feat_cache[text] = extract_record_features(text)
             record_features.append(feat_cache[text])
 
-        diff_cache = {}
+        light_cache = {}
+        full_diff_cache = {}
+        is_large = n > _LARGE_DATASET_THRESHOLD
         for i in range(n):
             text_i = eval_texts[i]
             clean_i = cleaned_data[i]
             feat_i = record_features[i]
             for j in range(i + 1, n):
-                sem_score = float(similarity_matrix[i][j])
+                sem_val = _validate_score(float(similarity_matrix[i][j]))
                 if clean_i == cleaned_data[j]:
-                    res = score_pair_comparison(
-                        (),
-                        (),
-                        sem_score,
-                        is_cleaned_identical=True,
+                    hybrid_matrix[i, j] = sem_val
+                    hybrid_matrix[j, i] = sem_val
+                    continue
+
+                text_j = eval_texts[j]
+                sym_key = (text_i, text_j) if text_i <= text_j else (text_j, text_i)
+                summary = light_cache.get(sym_key)
+                if summary is None:
+                    summary = compute_feature_adjustment_summary(
+                        feat_i,
+                        record_features[j],
                     )
+                    light_cache[sym_key] = summary
+
+                penalty_total, has_anchors, has_signals = summary
+                if has_signals:
+                    hyb_score = max(-1.0, min(1.0, sem_val - penalty_total))
+                elif has_anchors and sem_val >= 0.60:
+                    hyb_score = max(-1.0, min(1.0, sem_val + 0.08))
                 else:
-                    text_j = eval_texts[j]
-                    cache_key = (text_i, text_j)
-                    if cache_key not in diff_cache:
-                        diff_cache[cache_key] = compare_record_features(
-                            feat_i,
-                            record_features[j],
-                        )
-                    signals, anchors = diff_cache[cache_key]
+                    hyb_score = sem_val
+
+                hybrid_matrix[i, j] = hyb_score
+                hybrid_matrix[j, i] = hyb_score
+
+                needs_record = (
+                    has_signals
+                    or (0.60 <= sem_val < 0.85)
+                    or abs(hyb_score - sem_val) > 1e-9
+                )
+                if needs_record and (
+                    not is_large
+                    or sem_val >= _PAIR_METADATA_MIN_SCORE_FOR_LARGE_N
+                    or hyb_score >= _PAIR_METADATA_MIN_SCORE_FOR_LARGE_N
+                ):
+                    dir_key = (text_i, text_j)
+                    full_pair = full_diff_cache.get(dir_key)
+                    if full_pair is None:
+                        full_pair = compare_record_features(feat_i, record_features[j])
+                        full_diff_cache[dir_key] = full_pair
+                    signals, anchors = full_pair
                     res = score_pair_comparison(
                         signals,
                         anchors,
-                        sem_score,
+                        sem_val,
                         is_cleaned_identical=False,
                     )
-
-                hybrid_matrix[i, j] = res.hybrid_score
-                hybrid_matrix[j, i] = res.hybrid_score
-
-                if (
-                    res.detected_signals
-                    or res.human_review_recommended
-                    or abs(res.hybrid_score - res.semantic_score) > 1e-9
-                ):
                     pair_analyses[(i, j)] = {
                         "semantic_score": float(res.semantic_score),
                         "hybrid_score": float(res.hybrid_score),

@@ -269,12 +269,7 @@ def _validate_inputs(text_a, text_b, semantic_score):
         raise HybridMatchingError("text_a must be a non-empty string.")
     if not isinstance(text_b, str) or not text_b.strip():
         raise HybridMatchingError("text_b must be a non-empty string.")
-    if isinstance(semantic_score, bool) or not isinstance(semantic_score, numbers.Real):
-        raise HybridMatchingError("semantic_score must be a finite numeric value within [-1.0, 1.0].")
-    score_val = float(semantic_score)
-    if not math.isfinite(score_val) or score_val < -1.0 or score_val > 1.0:
-        raise HybridMatchingError("semantic_score must be a finite numeric value within [-1.0, 1.0].")
-    return score_val
+    return _validate_score(semantic_score)
 
 
 def _span_overlaps(start, end, spans):
@@ -648,13 +643,24 @@ class RecordFeatures:
     implicit_neg: int
 
 
+_SCORE_OVERSHOOT_TOLERANCE = 1e-5
+
+
 def _validate_score(semantic_score):
-    """Validate finite cosine similarity score within [-1.0, 1.0]."""
+    """Validate finite cosine similarity score within [-1.0, 1.0] (clamping float32 overshoot)."""
     if isinstance(semantic_score, bool) or not isinstance(semantic_score, numbers.Real):
         raise HybridMatchingError("semantic_score must be a finite numeric value within [-1.0, 1.0].")
     score_val = float(semantic_score)
-    if not math.isfinite(score_val) or score_val < -1.0 or score_val > 1.0:
+    if (
+        not math.isfinite(score_val)
+        or score_val < -1.0 - _SCORE_OVERSHOOT_TOLERANCE
+        or score_val > 1.0 + _SCORE_OVERSHOOT_TOLERANCE
+    ):
         raise HybridMatchingError("semantic_score must be a finite numeric value within [-1.0, 1.0].")
+    if score_val > 1.0:
+        return 1.0
+    if score_val < -1.0:
+        return -1.0
     return score_val
 
 
@@ -716,6 +722,89 @@ def _detect_polarity_difference(text_a, text_b):
         _polarity_profile(text_a),
         _polarity_profile(text_b),
     )
+
+
+def _has_polarity_conflict_from_profiles(prof_a, prof_b):
+    """Fast boolean check matching _detect_polarity_difference_from_profiles without sorting."""
+    toks_a, exp_a, imp_a = prof_a
+    toks_b, exp_b, imp_b = prof_b
+
+    for side_a_words, side_b_words in _ANTONYM_PAIRS:
+        if (toks_a & side_a_words) and (toks_b & side_b_words):
+            return True
+        if (toks_a & side_b_words) and (toks_b & side_a_words):
+            return True
+
+    tot_a = exp_a + imp_a
+    tot_b = exp_b + imp_b
+    if (tot_a == 0) != (tot_b == 0):
+        if (exp_a > 0 and tot_b == 0) or (exp_b > 0 and tot_a == 0):
+            return True
+    return False
+
+
+def compute_feature_adjustment_summary(feat_a, feat_b):
+    """Fast symmetric (penalty_total, has_anchors, has_signals) without string/object overhead."""
+    if feat_a.cleaned == feat_b.cleaned:
+        return 0.0, False, False
+
+    penalty_sum = 0.0
+    has_anchors = False
+    has_signals = False
+
+    if (feat_a.ids - feat_b.ids) and (feat_b.ids - feat_a.ids):
+        penalty_sum += _PENALTY_BY_TYPE["identifier_difference"]
+        has_signals = True
+    elif feat_a.ids and not feat_a.ids.isdisjoint(feat_b.ids):
+        has_anchors = True
+
+    dates_a = feat_a.dates
+    dates_b = feat_b.dates
+    wk_a = feat_a.weekdays
+    wk_b = feat_b.weekdays
+    has_date_conflict = False
+    if dates_a and dates_b:
+        if any(not _date_compatible(d, dates_b) for d in dates_a) and any(
+            not _date_compatible(d, dates_a) for d in dates_b
+        ):
+            has_date_conflict = True
+    if not has_date_conflict and wk_a and wk_b:
+        if (wk_a - wk_b) and (wk_b - wk_a):
+            has_date_conflict = True
+    if has_date_conflict:
+        penalty_sum += _PENALTY_BY_TYPE["date_difference"]
+        has_signals = True
+    elif (dates_a and dates_b and any(_date_compatible(d, dates_b) for d in dates_a)) or (
+        wk_a and not wk_a.isdisjoint(wk_b)
+    ):
+        has_anchors = True
+
+    nums_a = feat_a.quantities
+    nums_b = feat_b.quantities
+    if (nums_a - nums_b) and (nums_b - nums_a):
+        penalty_sum += _PENALTY_BY_TYPE["numeric_difference"]
+        has_signals = True
+    elif nums_a and not nums_a.isdisjoint(nums_b):
+        has_anchors = True
+
+    loc_conflict = bool((feat_a.locations - feat_b.locations) and (feat_b.locations - feat_a.locations))
+    org_conflict = bool((feat_a.organizations - feat_b.organizations) and (feat_b.organizations - feat_a.organizations))
+    if loc_conflict or org_conflict:
+        penalty_sum += _PENALTY_BY_TYPE["entity_difference"]
+        has_signals = True
+    elif (feat_a.locations and not feat_a.locations.isdisjoint(feat_b.locations)) or (
+        feat_a.organizations and not feat_a.organizations.isdisjoint(feat_b.organizations)
+    ):
+        has_anchors = True
+
+    if _has_polarity_conflict_from_profiles(
+        (feat_a.polarity_tokens, feat_a.explicit_neg, feat_a.implicit_neg),
+        (feat_b.polarity_tokens, feat_b.explicit_neg, feat_b.implicit_neg),
+    ):
+        penalty_sum += _PENALTY_BY_TYPE["negation_polarity_difference"]
+        has_signals = True
+
+    return min(_MAX_TOTAL_PENALTY, penalty_sum), has_anchors, has_signals
 
 
 def compare_record_features(feat_a, feat_b):

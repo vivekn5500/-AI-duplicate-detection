@@ -87,10 +87,15 @@ def build_match_card_html(
     )
 
     hybrid_sections = []
+    review_reason = (
+        "Recommended (critical differences)"
+        if detected_signals
+        else "Recommended (borderline similarity)"
+    )
     if semantic_score is not None:
         review_badge = ""
         if human_review_recommended is True:
-            review_badge = ' | <strong style="color:#FBBF24;">Human Review:</strong> <span style="color:#FDE68A;">Recommended</span>'
+            review_badge = f' | <strong style="color:#FBBF24;">Human Review:</strong> <span style="color:#FDE68A;">{review_reason}</span>'
         elif human_review_recommended is False:
             review_badge = ' | <strong style="color:#94A3B8;">Human Review:</strong> <span style="color:#CBD5E1;">Not required</span>'
         hybrid_sections.append(
@@ -100,7 +105,7 @@ def build_match_card_html(
             f'</div>'
         )
     elif human_review_recommended is not None:
-        review_text = "Recommended" if human_review_recommended else "Not required"
+        review_text = review_reason if human_review_recommended else "Not required"
         review_color = "#FDE68A" if human_review_recommended else "#CBD5E1"
         hybrid_sections.append(
             f'<div style="margin-top:0.55rem; font-size:0.85rem; color:#94A3B8;">'

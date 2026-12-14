@@ -14,6 +14,7 @@ from html_utils import (
     build_match_card_html,
     clean_html_for_markdown,
 )
+from hybrid_matching import analyze_pair
 from model_utils import DEFAULT_MODEL_NAME, ModelLoadError, load_sentence_transformer
 from pipeline_utils import run_analysis_pipeline, PipelineExecutionError, validate_records_for_analysis, compute_connected_clusters, classify_match_severity, extract_threshold_pairs, extract_conflict_review_pairs
 from text_utils import clean_text
@@ -38,6 +39,11 @@ st.set_page_config(
 @st.cache_resource
 def load_transformer_model():
     return load_sentence_transformer(DEFAULT_MODEL_NAME)
+
+
+@st.cache_resource
+def _get_yake_extractor():
+    return yake.KeywordExtractor(lan="en", top=3)
 
 
 def clear_analysis_state():
@@ -749,7 +755,7 @@ def safe_translate(text, consent_enabled=False):
 
 def extract_keywords(text):
     try:
-        kw_extractor = yake.KeywordExtractor(lan="en", top=3)
+        kw_extractor = _get_yake_extractor()
         keywords = kw_extractor.extract_keywords(text)
         return [kw[0] for kw in keywords]
     except (ValueError, IndexError, ZeroDivisionError, RuntimeError):
@@ -846,6 +852,7 @@ with st.sidebar:
     )
     
     data = []
+    input_validation_error = False
     
     # Render input configurations matching the redesigned canvas card system
     if option == "Manual Feed":
@@ -866,6 +873,7 @@ with st.sidebar:
                 data = parse_manual_records(user_input)
             except UploadValidationError as exc:
                 data = []
+                input_validation_error = True
                 st.error(f"⚠️ {exc}")
             
     elif option == "CSV Spreadsheet":
@@ -883,6 +891,7 @@ with st.sidebar:
                 st.success(f"✓ Loaded {len(data)} rows successfully")
             except UploadValidationError as exc:
                 data = []
+                input_validation_error = True
                 st.error(f"⚠️ {exc}")
             
     elif option == "PDF Document":
@@ -900,6 +909,7 @@ with st.sidebar:
                 st.success(f"✓ Extracted {len(data)} document elements")
             except UploadValidationError as exc:
                 data = []
+                input_validation_error = True
                 st.error(f"⚠️ {exc}")
 
     st.markdown("<hr style='border-color: rgba(255,255,255,0.05); margin: 1.8rem 0 1.2rem 0;'>", unsafe_allow_html=True)
@@ -978,7 +988,9 @@ if 'translation_summary' not in st.session_state:
 
 # 8. EXECUTE PIPELINE OR RENDER INITIAL STATE
 if run_pipeline:
-    if not data:
+    if input_validation_error:
+        clear_analysis_state()
+    elif not data:
         clear_analysis_state()
         st.warning("⚠️ Input channel is empty. Please feed records or upload documents in the sidebar.")
     else:
@@ -1147,13 +1159,14 @@ if st.session_state['similarity_matrix'] is not None:
     with tab1:
         render_html("<h3 style='color:#F8FAFC; margin-top:1.5rem; font-weight:700;'>Cluster Analysis Groups</h3>")
         render_html(
-            f"<p style='color:#94A3B8; font-size:0.95rem; margin-bottom:1.5rem;'>Below are clusters of records sharing semantic similarity at or above the set cutoff parameter (Score &ge; {threshold:.2f}).</p>"
+            f"<p style='color:#94A3B8; font-size:0.95rem; margin-bottom:1.5rem;'>Below are clusters of records sharing semantic similarity at or above the set cutoff parameter (Score &ge; {threshold:.2f}). Hybrid checks filter critical-difference conflicts.</p>"
         )
         
+        max_displayed_groups = 100
         if not groups:
             st.info("No duplicate groups found with the current similarity cutoff threshold. Try adjusting the parameter slider in the sidebar.")
         else:
-            for idx, group in enumerate(groups):
+            for idx, group in enumerate(groups[:max_displayed_groups]):
                 # Gather keywords from all items in this cluster
                 all_group_kws = []
                 for node_idx in group:
@@ -1170,6 +1183,8 @@ if st.session_state['similarity_matrix'] is not None:
                         item_positions=group_positions,
                     )
                 )
+            if len(groups) > max_displayed_groups:
+                st.info(f"Showing first {max_displayed_groups} of {len(groups)} duplicate groups.")
                 
     # TAB 2: SIMILARITY NETWORK GRAPH
     with tab2:
@@ -1210,12 +1225,34 @@ if st.session_state['similarity_matrix'] is not None:
             f"<p style='color:#94A3B8; font-size:0.95rem; margin-bottom:1.5rem;'>Candidate pairs meeting the selected cutoff (Hybrid Score &ge; {threshold:.2f}). Severity badges reflect fixed similarity-strength bands (EXACT DUPLICATE: identical original text; CRITICAL: &ge; 0.90; MODERATE: 0.80&ndash;0.89; LOW: &lt; 0.80) independent of the cutoff slider.</p>"
         )
         
+        max_displayed_matches = 100
+        max_displayed_alerts = 50
+        def _resolve_pair_details(pair_i, pair_j):
+            cached = pair_analyses.get((pair_i, pair_j))
+            if cached is not None:
+                return cached
+            raw_sem = float(raw_similarity_matrix[pair_i][pair_j])
+            if clean_text(original_data[pair_i]) == clean_text(original_data[pair_j]):
+                return {
+                    "semantic_score": raw_sem,
+                    "detected_signals": [],
+                    "risk_flags": [],
+                    "human_review_recommended": False,
+                }
+            res = analyze_pair(original_data[pair_i], original_data[pair_j], raw_sem)
+            return {
+                "semantic_score": float(res.semantic_score),
+                "detected_signals": list(res.detected_signals),
+                "risk_flags": list(res.risk_flags),
+                "human_review_recommended": bool(res.human_review_recommended),
+            }
+
         if not detailed_pairs and not blocked_review_pairs:
             st.info("No connections detected.")
         else:
             if not detailed_pairs and blocked_review_pairs:
                 st.info("No pairs met the hybrid match cutoff, but high-similarity conflicts were flagged below for human review.")
-            for idx, (i, j, score) in enumerate(detailed_pairs):
+            for idx, (i, j, score) in enumerate(detailed_pairs[:max_displayed_matches]):
                 # Compute overlapping lexical tokens
                 words1 = set(cleaned_data[i].split())
                 words2 = set(cleaned_data[j].split())
@@ -1226,7 +1263,7 @@ if st.session_state['similarity_matrix'] is not None:
                     score,
                     is_exact_duplicate=(original_data[i] == original_data[j]),
                 )
-                analysis = pair_analyses.get((i, j), {})
+                analysis = _resolve_pair_details(i, j)
                 sem_score = analysis.get("semantic_score", float(raw_similarity_matrix[i][j]))
                 detected_signals = analysis.get("detected_signals", [])
                 risk_flags = analysis.get("risk_flags", [])
@@ -1249,6 +1286,10 @@ if st.session_state['similarity_matrix'] is not None:
                         human_review_recommended=human_review,
                     )
                 )
+            if len(detailed_pairs) > max_displayed_matches:
+                st.info(
+                    f"Showing first {max_displayed_matches} of {len(detailed_pairs)} matching pairs. KPI totals reflect all {len(detailed_pairs)} matches."
+                )
 
             if blocked_review_pairs:
                 render_html(
@@ -1259,14 +1300,14 @@ if st.session_state['similarity_matrix'] is not None:
                     f"<p style='color:#94A3B8; font-size:0.9rem; margin-bottom:1.0rem;'>"
                     f"Pairs with Semantic Similarity &ge; {threshold:.2f} that were prevented from automatic duplicate grouping because critical differences were detected.</p>"
                 )
-                for alert_idx, item in enumerate(blocked_review_pairs):
+                for alert_idx, item in enumerate(blocked_review_pairs[:max_displayed_alerts]):
                     i = item["i"]
                     j = item["j"]
                     words1 = set(cleaned_data[i].split())
                     words2 = set(cleaned_data[j].split())
                     common_tokens = sorted(words1.intersection(words2))
                     common_str = ", ".join(common_tokens) if common_tokens else "None (Pure Semantic Match)"
-                    analysis = item.get("analysis") or {}
+                    analysis = item.get("analysis") or _resolve_pair_details(i, j)
                     render_html(
                         build_match_card_html(
                             match_number=alert_idx + 1,
@@ -1284,6 +1325,10 @@ if st.session_state['similarity_matrix'] is not None:
                             human_review_recommended=True,
                             card_prefix="Review Alert",
                         )
+                    )
+                if len(blocked_review_pairs) > max_displayed_alerts:
+                    st.info(
+                        f"Showing top {max_displayed_alerts} of {len(blocked_review_pairs)} critical-difference alerts sorted by semantic similarity."
                     )
                 
     # TAB 4: COSINE MATRIX HEATMAP
