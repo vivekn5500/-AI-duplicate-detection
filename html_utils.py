@@ -18,7 +18,7 @@ def clean_html_for_markdown(html_str):
 
 
 def build_cluster_card_html(group_number, items, keywords, item_positions=None):
-    """Build a dark-theme cluster card HTML block with escaped items and keywords."""
+    """Build a cluster card HTML block with escaped items and keywords."""
     badge_elements = "".join(
         f'<span class="keyword-badge">#{escape_html(kw)}</span>'
         for kw in keywords
@@ -42,7 +42,7 @@ def build_cluster_card_html(group_number, items, keywords, item_positions=None):
     return f"""
     <div class="group-card">
         <div class="group-title">
-            <span style="color:#6366F1;">📦</span> Group {int(group_number)} <span style="font-size:0.8rem; font-weight:400; color:#64748B; margin-left:10px;">({len(items)} matching items)</span>
+            <span style="color:#315EAA;">●</span> Group {int(group_number)} <span style="font-size:0.82rem; font-weight:500; color:#64748B; margin-left:8px;">({len(items)} matching items)</span>
         </div>
         {group_items_html}
         <div class="badge-container">
@@ -67,8 +67,9 @@ def build_match_card_html(
     risk_flags=None,
     human_review_recommended=None,
     card_prefix="Match",
+    review_reason_text=None,
 ):
-    """Build a dark-theme match diagnostic card HTML block with escaped records."""
+    """Build a match diagnostic card HTML block with escaped records."""
     safe_badge = escape_html(badge_style)
     safe_level = escape_html(level_text)
     safe_prefix = escape_html(card_prefix)
@@ -76,40 +77,43 @@ def build_match_card_html(
     safe_b = escape_html(record_b)
     safe_common = escape_html(common_terms)
     label_a = (
-        f'A <span style="font-weight:500; font-size:0.8rem;">(Record #{escape_html(pos_a)})</span>:'
+        f'A <span style="font-weight:500; font-size:0.8rem; color:#64748B;">(Record #{escape_html(pos_a)})</span>:'
         if pos_a is not None
         else "A:"
     )
     label_b = (
-        f'B <span style="font-weight:500; font-size:0.8rem;">(Record #{escape_html(pos_b)})</span>:'
+        f'B <span style="font-weight:500; font-size:0.8rem; color:#64748B;">(Record #{escape_html(pos_b)})</span>:'
         if pos_b is not None
         else "B:"
     )
 
     hybrid_sections = []
-    review_reason = (
-        "Recommended (critical differences)"
-        if detected_signals
-        else "Recommended (borderline similarity)"
-    )
+    if review_reason_text:
+        review_reason = f"Recommended ({escape_html(review_reason_text)})"
+    elif detected_signals:
+        review_reason = "Recommended (critical differences)"
+    else:
+        review_reason = "Recommended (borderline similarity)"
+
     if semantic_score is not None:
         review_badge = ""
         if human_review_recommended is True:
-            review_badge = f' | <strong style="color:#FBBF24;">Human Review:</strong> <span style="color:#FDE68A;">{review_reason}</span>'
+            review_color = "#C24141" if detected_signals else "#B7791F"
+            review_badge = f' | <strong style="color:{review_color};">Human Review:</strong> <span style="color:#172033;">{review_reason}</span>'
         elif human_review_recommended is False:
-            review_badge = ' | <strong style="color:#94A3B8;">Human Review:</strong> <span style="color:#CBD5E1;">Not required</span>'
+            review_badge = ' | <strong style="color:#64748B;">Human Review:</strong> <span style="color:#64748B;">Not required</span>'
         hybrid_sections.append(
-            f'<div style="margin-top:0.55rem; font-size:0.85rem; color:#94A3B8;">'
-            f'<strong style="color:#CBD5E1;">Hybrid Score:</strong> {float(score):.2f} | '
-            f'<strong style="color:#CBD5E1;">Semantic Similarity:</strong> {float(semantic_score):.2f}{review_badge}'
+            f'<div style="margin-top:0.55rem; font-size:0.84rem; color:#64748B;">'
+            f'<strong style="color:#172033;">Hybrid Score:</strong> {float(score):.2f} | '
+            f'<strong style="color:#172033;">Semantic Similarity:</strong> {float(semantic_score):.2f}{review_badge}'
             f'</div>'
         )
     elif human_review_recommended is not None:
         review_text = review_reason if human_review_recommended else "Not required"
-        review_color = "#FDE68A" if human_review_recommended else "#CBD5E1"
+        review_color = "#B7791F" if human_review_recommended else "#64748B"
         hybrid_sections.append(
-            f'<div style="margin-top:0.55rem; font-size:0.85rem; color:#94A3B8;">'
-            f'<strong style="color:#CBD5E1;">Human Review:</strong> <span style="color:{review_color};">{review_text}</span>'
+            f'<div style="margin-top:0.55rem; font-size:0.84rem; color:#64748B;">'
+            f'<strong style="color:#172033;">Human Review:</strong> <span style="color:{review_color};">{review_text}</span>'
             f'</div>'
         )
 
@@ -127,21 +131,21 @@ def build_match_card_html(
                     det_b = getattr(sig, "detail_b", "")
                 sig_parts.append(f"{escape_html(sig_type)} ({escape_html(det_a)} != {escape_html(det_b)})")
             sig_html = "; ".join(sig_parts)
-            sig_color = "#FCA5A5"
+            sig_color = "#C24141"
         else:
             sig_html = "None detected"
-            sig_color = "#94A3B8"
+            sig_color = "#64748B"
         hybrid_sections.append(
-            f'<div style="margin-top:0.35rem; font-size:0.85rem; color:#64748B;">'
-            f'<strong style="color:#94A3B8;">Critical Differences:</strong> <span style="color:{sig_color};">{sig_html}</span>'
+            f'<div style="margin-top:0.35rem; font-size:0.84rem; color:#64748B;">'
+            f'<strong style="color:#172033;">Critical Differences:</strong> <span style="color:{sig_color};">{sig_html}</span>'
             f'</div>'
         )
 
     if risk_flags:
         flags_html = " | ".join(escape_html(flag) for flag in risk_flags)
         hybrid_sections.append(
-            f'<div style="margin-top:0.35rem; font-size:0.84rem; color:#FCA5A5;">'
-            f'<strong style="color:#F87171;">Risk Flags:</strong> {flags_html}'
+            f'<div style="margin-top:0.35rem; font-size:0.82rem; color:#C24141;">'
+            f'<strong style="color:#C24141;">Risk Flags:</strong> {flags_html}'
             f'</div>'
         )
 
@@ -150,14 +154,14 @@ def build_match_card_html(
     return f"""
     <div class="match-card">
         <div class="match-header">
-            <span style="font-weight:600; color:#818CF8; font-size:0.95rem;">{safe_prefix} #{int(match_number)}</span>
+            <span style="font-weight:600; color:#315EAA; font-size:0.95rem;">{safe_prefix} #{int(match_number)}</span>
             <span class="match-badge {safe_badge}">{safe_level} ({float(score):.2f})</span>
         </div>
         <div class="match-text-container">
-            <div style="margin-bottom:0.4rem;"><strong style="color:#64748B;">{label_a}</strong> {safe_a}</div>
-            <div><strong style="color:#64748B;">{label_b}</strong> {safe_b}</div>
-            <div style="margin-top:0.8rem; font-size:0.85rem; color:#64748B;">
-                <strong style="color:#94A3B8;">Overlap terms:</strong> <span style="color:#94A3B8;">{safe_common}</span>
+            <div style="margin-bottom:0.4rem;"><strong style="color:#475569;">{label_a}</strong> {safe_a}</div>
+            <div><strong style="color:#475569;">{label_b}</strong> {safe_b}</div>
+            <div style="margin-top:0.75rem; font-size:0.84rem; color:#64748B;">
+                <strong style="color:#475569;">Overlap terms:</strong> <span>{safe_common}</span>
             </div>
             {hybrid_html}
         </div>

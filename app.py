@@ -58,6 +58,8 @@ def clear_analysis_state():
     st.session_state['record_indices'] = None
     st.session_state['keywords'] = {}
     st.session_state['translation_summary'] = None
+    st.session_state['_cached_graph_key'] = None
+    st.session_state['_cached_graph_html'] = None
 
 # 3. GLOBAL HTML RENDER ENGINE (Prevents markdown code-block escapes)
 def render_html(html_str):
@@ -70,29 +72,26 @@ def render_html(html_str):
     cleaned_html = clean_html_for_markdown(html_str)
     st.markdown(cleaned_html, unsafe_allow_html=True)
 
-# 4. PREMIUM DARK CSS INJECTION (Stripe, Notion, OpenAI Aesthetics)
+# 4. ENTERPRISE LIGHT DESIGN SYSTEM CSS
 st.markdown("""
 <style>
-    @import url('https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;500;600;700;800&family=JetBrains+Mono:wght@400;500&display=swap');
-    
-    /* Global Typography & Scrollbars */
+    /* Typography & Base Surfaces (no external CDN dependency) */
     html, body, [class*="css"], div[class*="st-"] {
-        font-family: 'Outfit', sans-serif !important;
+        font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif !important;
     }
-    
-    /* Core Layout & Immersive Backgrounds */
+
     .stApp {
-        background-color: #070A10 !important;
-        color: #E2E8F0 !important;
+        background-color: #F7F8FA !important;
+        color: #172033 !important;
     }
-    
+
     .block-container {
-        padding-top: 2rem !important;
-        padding-bottom: 3rem !important;
-        max-width: 1300px !important;
+        padding-top: 1.5rem !important;
+        padding-bottom: 2.5rem !important;
+        max-width: 1280px !important;
     }
-    
-    /* Hide Default Streamlit Header & Branding */
+
+    /* Hide Default Streamlit Chrome */
     header[data-testid="stHeader"] {
         visibility: hidden !important;
         height: 0% !important;
@@ -103,420 +102,398 @@ st.markdown("""
     div[data-testid="stDecoration"] {
         display: none !important;
     }
-    
-    /* Premium Sidebar Styling */
+
+    /* Sidebar Surface & Controls */
     section[data-testid="stSidebar"] {
-        background-color: #0D131F !important;
-        border-right: 1px solid rgba(255, 255, 255, 0.04) !important;
+        background-color: #FFFFFF !important;
+        border-right: 1px solid #E5E9F0 !important;
     }
-    
+
+    section[data-testid="stSidebar"] [data-testid="stMarkdownContainer"] h2,
+    section[data-testid="stSidebar"] [data-testid="stMarkdownContainer"] h3,
+    section[data-testid="stSidebar"] [data-testid="stMarkdownContainer"] p,
+    section[data-testid="stSidebar"] label {
+        color: #172033 !important;
+    }
+
     section[data-testid="stSidebar"] .brand-sidebar {
-        padding: 1.5rem 0 1rem 0;
-        border-bottom: 1px solid rgba(255, 255, 255, 0.05);
-        margin-bottom: 2rem;
+        padding: 0.75rem 0 0.9rem 0;
+        border-bottom: 1px solid #E5E9F0;
+        margin-bottom: 1.25rem;
     }
-    
-    /* Convert Sidebar Radio Option into Premium Custom Cards */
-    div[data-testid="stRadio"] [role="radiogroup"] > label > div:first-child {
+
+    /* Input Source Selector Cards */
+    section[data-testid="stSidebar"] div[data-testid="stRadio"] [role="radiogroup"] > label > div:first-child {
         display: none !important;
     }
-    
-    div[data-testid="stRadio"] [role="radiogroup"] {
+
+    section[data-testid="stSidebar"] div[data-testid="stRadio"] [role="radiogroup"] {
         display: flex !important;
         flex-direction: column !important;
-        gap: 14px !important;
-        padding: 5px 0 !important;
+        gap: 10px !important;
+        padding: 4px 0 !important;
     }
-    
-    div[data-testid="stRadio"] [role="radiogroup"] > label {
-        background: rgba(30, 41, 59, 0.3) !important;
-        border: 1px solid rgba(255, 255, 255, 0.05) !important;
-        border-radius: 14px !important;
-        padding: 16px 20px !important;
+
+    section[data-testid="stSidebar"] div[data-testid="stRadio"] [role="radiogroup"] > label {
+        background: #FFFFFF !important;
+        border: 1px solid #E5E9F0 !important;
+        border-radius: 10px !important;
+        padding: 12px 14px !important;
         margin: 0 !important;
         cursor: pointer !important;
-        transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1) !important;
+        transition: border-color 0.2s ease, background-color 0.2s ease, box-shadow 0.2s ease !important;
         display: flex !important;
         flex-direction: column !important;
         align-items: flex-start !important;
         width: 100% !important;
-        box-shadow: 0 4px 12px rgba(0, 0, 0, 0.1) !important;
+        box-shadow: 0 1px 2px rgba(23, 32, 51, 0.03) !important;
         position: relative;
     }
-    
-    div[data-testid="stRadio"] [role="radiogroup"] > label:hover {
-        border-color: rgba(99, 102, 241, 0.4) !important;
-        background: rgba(30, 41, 59, 0.5) !important;
-        transform: translateY(-2px) !important;
-        box-shadow: 0 6px 18px rgba(99, 102, 241, 0.1) !important;
+
+    section[data-testid="stSidebar"] div[data-testid="stRadio"] [role="radiogroup"] > label:hover {
+        border-color: #315EAA !important;
+        background: #F8FAFC !important;
     }
-    
-    div[data-testid="stRadio"] [role="radiogroup"] > label:has(input[type="radio"]:checked) {
-        border-color: #6366F1 !important;
-        background: rgba(99, 102, 241, 0.12) !important;
-        box-shadow: 0 0 20px rgba(99, 102, 241, 0.25), inset 0 0 0 1px rgba(99, 102, 241, 0.3) !important;
+
+    section[data-testid="stSidebar"] div[data-testid="stRadio"] [role="radiogroup"] > label:has(input[type="radio"]:checked) {
+        border-color: #315EAA !important;
+        background: #F3F6FC !important;
+        box-shadow: inset 0 0 0 1px rgba(49, 94, 170, 0.25) !important;
     }
-    
-    div[data-testid="stRadio"] [role="radiogroup"] > label:has(input[type="radio"]:checked)::before {
+
+    section[data-testid="stSidebar"] div[data-testid="stRadio"] [role="radiogroup"] > label:has(input[type="radio"]:checked)::before {
         content: "";
         position: absolute;
-        top: 18px;
-        right: 20px;
+        top: 14px;
+        right: 14px;
         width: 8px;
         height: 8px;
-        background-color: #10B981;
+        background-color: #315EAA;
         border-radius: 50%;
-        box-shadow: 0 0 10px #10B981, 0 0 20px #10B981;
     }
-    
-    div[data-testid="stRadio"] [role="radiogroup"] > label:nth-child(1)::after {
-        content: "Analyze raw text inputs directly inside a modern editor canvas.";
-        font-size: 0.8rem !important;
+
+    section[data-testid="stSidebar"] div[data-testid="stRadio"] [role="radiogroup"] > label:nth-child(1)::after {
+        content: "Paste or edit records line-by-line.";
+        font-size: 0.78rem !important;
         color: #64748B !important;
-        margin-top: 6px !important;
+        margin-top: 4px !important;
         font-weight: 400 !important;
         line-height: 1.4 !important;
     }
-    
-    div[data-testid="stRadio"] [role="radiogroup"] > label:nth-child(2)::after {
-        content: "Upload CSV tables to batch process row entries for cluster mapping.";
-        font-size: 0.8rem !important;
+
+    section[data-testid="stSidebar"] div[data-testid="stRadio"] [role="radiogroup"] > label:nth-child(2)::after {
+        content: "Batch analyze records from the first CSV column.";
+        font-size: 0.78rem !important;
         color: #64748B !important;
-        margin-top: 6px !important;
+        margin-top: 4px !important;
         font-weight: 400 !important;
         line-height: 1.4 !important;
     }
-    
-    div[data-testid="stRadio"] [role="radiogroup"] > label:nth-child(3)::after {
-        content: "Upload multi-page PDF documents to extract and clean textual elements.";
-        font-size: 0.8rem !important;
+
+    section[data-testid="stSidebar"] div[data-testid="stRadio"] [role="radiogroup"] > label:nth-child(3)::after {
+        content: "Extract and analyze text lines from a PDF.";
+        font-size: 0.78rem !important;
         color: #64748B !important;
-        margin-top: 6px !important;
+        margin-top: 4px !important;
         font-weight: 400 !important;
         line-height: 1.4 !important;
     }
-    
-    div[data-testid="stRadio"] [role="radiogroup"] > label [data-testid="stMarkdownContainer"] p {
-        font-size: 1.05rem !important;
+
+    section[data-testid="stSidebar"] div[data-testid="stRadio"] [role="radiogroup"] > label [data-testid="stMarkdownContainer"] p {
+        font-size: 0.94rem !important;
         font-weight: 600 !important;
-        color: #F8FAFC !important;
+        color: #172033 !important;
         margin: 0 !important;
-        letter-spacing: -0.01em !important;
     }
-    
-    /* Sidebar Input Canvas styling */
+
     .input-card-header {
-        margin: 1.5rem 0 0.8rem 0;
+        margin: 1rem 0 0.5rem 0;
     }
     .input-card-header h4 {
-        margin: 0 0 4px 0 !important;
-        font-size: 0.95rem !important;
+        margin: 0 0 2px 0 !important;
+        font-size: 0.9rem !important;
         font-weight: 600 !important;
-        color: #E2E8F0 !important;
+        color: #172033 !important;
     }
     .input-card-header p {
         margin: 0 !important;
-        font-size: 0.8rem !important;
+        font-size: 0.78rem !important;
         color: #64748B !important;
+        line-height: 1.4 !important;
     }
-    
-    /* Code Canvas Textarea */
+    .input-meta-pill {
+        display: inline-block;
+        margin-top: 6px;
+        padding: 3px 9px;
+        border-radius: 6px;
+        background: #F1F5F9;
+        border: 1px solid #E5E9F0;
+        color: #475569;
+        font-size: 0.75rem;
+        font-weight: 600;
+    }
+
+    /* TextArea & File Uploader */
     div[data-testid="stTextArea"] textarea {
-        background-color: #090D16 !important;
-        border: 1px solid rgba(255, 255, 255, 0.08) !important;
-        border-radius: 12px !important;
-        color: #E2E8F0 !important;
-        font-family: 'JetBrains Mono', monospace !important;
-        font-size: 0.85rem !important;
-        padding: 16px !important;
-        line-height: 1.6 !important;
-        box-shadow: inset 0 2px 4px rgba(0, 0, 0, 0.2) !important;
-        transition: border-color 0.3s ease, box-shadow 0.3s ease !important;
+        background-color: #FFFFFF !important;
+        border: 1px solid #E5E9F0 !important;
+        border-radius: 8px !important;
+        color: #172033 !important;
+        font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace !important;
+        font-size: 0.82rem !important;
+        padding: 12px !important;
+        line-height: 1.55 !important;
+        transition: border-color 0.2s ease, box-shadow 0.2s ease !important;
     }
     div[data-testid="stTextArea"] textarea:focus {
-        border-color: #6366F1 !important;
-        box-shadow: 0 0 0 2px rgba(99, 102, 241, 0.2), inset 0 2px 4px rgba(0, 0, 0, 0.2) !important;
+        border-color: #315EAA !important;
+        box-shadow: 0 0 0 2px rgba(49, 94, 170, 0.16) !important;
     }
-    
-    /* Drag & Drop File Upload Canvas */
+
     div[data-testid="stFileUploader"] {
-        background-color: #090D16 !important;
-        border: 1px dashed rgba(99, 102, 241, 0.3) !important;
-        border-radius: 12px !important;
-        padding: 24px !important;
-        transition: all 0.3s ease !important;
+        background-color: #F7F8FA !important;
+        border: 1px dashed #CBD5E1 !important;
+        border-radius: 10px !important;
+        padding: 16px !important;
+        transition: border-color 0.2s ease, background-color 0.2s ease !important;
     }
     div[data-testid="stFileUploader"]:hover {
-        border-color: #6366F1 !important;
-        background-color: rgba(99, 102, 241, 0.03) !important;
+        border-color: #315EAA !important;
+        background-color: #F3F6FC !important;
     }
-    
-    /* Primary Sidebar Execution Button */
+    div[data-testid="stFileUploader"] section,
+    div[data-testid="stFileUploader"] small,
+    div[data-testid="stFileUploader"] span {
+        color: #475569 !important;
+    }
+
+    /* Primary Action Button */
     div.stButton > button[kind="primary"] {
-        background: linear-gradient(135deg, #6366F1 0%, #4F46E5 100%) !important;
-        border: none !important;
-        border-radius: 12px !important;
+        background-color: #315EAA !important;
+        background-image: none !important;
+        border: 1px solid #2A5091 !important;
+        border-radius: 8px !important;
         color: #FFFFFF !important;
         font-weight: 600 !important;
-        padding: 14px 24px !important;
-        box-shadow: 0 4px 15px rgba(99, 102, 241, 0.3) !important;
-        transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1) !important;
+        font-size: 0.92rem !important;
+        padding: 11px 18px !important;
+        box-shadow: 0 1px 2px rgba(23, 32, 51, 0.08) !important;
+        transition: background-color 0.2s ease, box-shadow 0.2s ease !important;
         width: 100% !important;
-        letter-spacing: 0.02em !important;
     }
     div.stButton > button[kind="primary"]:hover {
-        transform: translateY(-2px) !important;
-        box-shadow: 0 6px 20px rgba(99, 102, 241, 0.45) !important;
-        background: linear-gradient(135deg, #818CF8 0%, #6366F1 100%) !important;
+        background-color: #274D8C !important;
+        background-image: none !important;
+        box-shadow: 0 3px 8px rgba(49, 94, 170, 0.22) !important;
     }
-    div.stButton > button[kind="primary"]:active {
-        transform: translateY(0) !important;
-    }
-    
-    /* Logo pulses */
-    .sidebar-logo-pulse {
-        width: 8px;
-        height: 8px;
-        background-color: #6366F1;
-        border-radius: 50%;
-        box-shadow: 0 0 8px #6366F1;
+
+    .sidebar-brand-mark {
+        width: 10px;
+        height: 10px;
+        background-color: #315EAA;
+        border-radius: 3px;
         display: inline-block;
-        animation: pulse-blue 2s infinite;
+        flex-shrink: 0;
     }
-    @keyframes pulse-blue {
-        0% { transform: scale(0.95); box-shadow: 0 0 0 0 rgba(99, 102, 241, 0.7); }
-        70% { transform: scale(1); box-shadow: 0 0 0 6px rgba(99, 102, 241, 0); }
-        100% { transform: scale(0.95); box-shadow: 0 0 0 0 rgba(99, 102, 241, 0); }
-    }
-    
-    /* Premium Title Header Banner */
+
+    /* Application Header */
     .hero-container {
-        background: radial-gradient(120% 120% at 50% 0%, rgba(99, 102, 241, 0.12) 0%, rgba(7, 10, 16, 0) 60%), 
-                    rgba(13, 19, 31, 0.6);
-        border: 1px solid rgba(255, 255, 255, 0.05);
-        border-radius: 20px;
-        padding: 2.2rem;
-        margin-bottom: 2.2rem;
+        background: #FFFFFF;
+        border: 1px solid #E5E9F0;
+        border-radius: 12px;
+        padding: 1.5rem 1.75rem;
+        margin-bottom: 1.5rem;
         display: flex;
         justify-content: space-between;
         align-items: center;
         flex-wrap: wrap;
-        gap: 2rem;
-        backdrop-filter: blur(16px);
-        box-shadow: 0 10px 40px rgba(0, 0, 0, 0.3);
+        gap: 1.5rem;
+        box-shadow: 0 1px 3px rgba(23, 32, 51, 0.05);
     }
-    
+
     .hero-content {
         flex: 2;
-        min-width: 320px;
+        min-width: 280px;
     }
-    
+
     .hero-logo-row {
         display: flex;
         align-items: center;
-        gap: 12px;
-        margin-bottom: 12px;
+        gap: 10px;
+        margin-bottom: 8px;
     }
-    
+
     .hero-badge {
-        background: linear-gradient(135deg, rgba(99, 102, 241, 0.2) 0%, rgba(139, 92, 246, 0.2) 100%);
-        border: 1px solid rgba(99, 102, 241, 0.3);
-        color: #818CF8;
+        background: #EEF2FA;
+        border: 1px solid #D5E0F2;
+        color: #315EAA;
         font-size: 0.7rem;
-        font-weight: 700;
-        padding: 4px 10px;
-        border-radius: 20px;
-        letter-spacing: 0.05em;
+        font-weight: 600;
+        padding: 3px 9px;
+        border-radius: 6px;
+        letter-spacing: 0.04em;
+        text-transform: uppercase;
     }
-    
+
     .hero-status {
-        color: #10B981;
+        color: #16845B;
         font-size: 0.75rem;
         font-weight: 600;
-        display: flex;
+        display: inline-flex;
         align-items: center;
         gap: 6px;
     }
-    
-    .status-pulse {
-        width: 6px;
-        height: 6px;
-        background-color: #10B981;
+
+    .status-dot {
+        width: 7px;
+        height: 7px;
+        background-color: #16845B;
         border-radius: 50%;
-        box-shadow: 0 0 8px #10B981;
         display: inline-block;
-        animation: pulse-green 1.8s infinite;
     }
-    @keyframes pulse-green {
-        0% { transform: scale(0.95); box-shadow: 0 0 0 0 rgba(16, 185, 129, 0.7); }
-        70% { transform: scale(1); box-shadow: 0 0 0 6px rgba(16, 185, 129, 0); }
-        100% { transform: scale(0.95); box-shadow: 0 0 0 0 rgba(16, 185, 129, 0); }
-    }
-    
+
     .hero-title {
-        font-size: 2.4rem !important;
-        font-weight: 800 !important;
-        margin: 0 0 8px 0 !important;
-        letter-spacing: -0.03em !important;
-        line-height: 1.1 !important;
-        background: linear-gradient(to right, #F8FAFC 30%, #CBD5E1 70%) !important;
-        -webkit-background-clip: text !important;
-        -webkit-text-fill-color: transparent !important;
+        font-size: 1.85rem !important;
+        font-weight: 700 !important;
+        margin: 0 0 6px 0 !important;
+        letter-spacing: -0.02em !important;
+        line-height: 1.2 !important;
+        color: #172033 !important;
     }
-    
+
     .hero-title .highlight {
-        background: linear-gradient(135deg, #818CF8 0%, #34D399 100%) !important;
-        -webkit-background-clip: text !important;
-        -webkit-text-fill-color: transparent !important;
+        color: #315EAA !important;
     }
-    
+
     .hero-subtitle {
-        font-size: 1.05rem !important;
-        color: #94A3B8 !important;
+        font-size: 0.95rem !important;
+        color: #64748B !important;
         margin: 0 !important;
-        font-weight: 300 !important;
+        font-weight: 400 !important;
         line-height: 1.5 !important;
     }
-    
+
     .hero-stats {
-        flex: 1.5;
+        flex: 1.4;
         display: flex;
-        gap: 1rem;
+        gap: 0.75rem;
         flex-wrap: wrap;
         justify-content: flex-end;
-        min-width: 280px;
+        min-width: 260px;
     }
-    
-    /* Stats Specification Cards */
+
     .spec-card {
-        background: rgba(9, 13, 22, 0.5) !important;
-        border: 1px solid rgba(255, 255, 255, 0.03) !important;
-        padding: 14px 18px !important;
-        border-radius: 12px !important;
+        background: #F7F8FA !important;
+        border: 1px solid #E5E9F0 !important;
+        padding: 11px 14px !important;
+        border-radius: 8px !important;
         text-align: left !important;
-        min-width: 140px !important;
+        min-width: 120px !important;
         flex: 1 !important;
-        box-shadow: 0 4px 12px rgba(0, 0, 0, 0.15) !important;
     }
-    
+
     .spec-value {
-        font-size: 1.15rem !important;
-        font-weight: 700 !important;
-        color: #F1F5F9 !important;
+        font-size: 1rem !important;
+        font-weight: 600 !important;
+        color: #172033 !important;
         margin-bottom: 2px !important;
-        background: none !important;
-        -webkit-text-fill-color: initial !important;
     }
-    
+
     .spec-label {
-        font-size: 0.72rem !important;
+        font-size: 0.7rem !important;
         color: #64748B !important;
         font-weight: 600 !important;
         text-transform: uppercase !important;
         letter-spacing: 0.04em !important;
     }
-    
-    /* Welcome landing layout styling */
+
+    /* Welcome / Empty State Layout */
     .welcome-section {
-        background: rgba(13, 19, 31, 0.4);
-        border: 1px solid rgba(255, 255, 255, 0.04);
-        border-radius: 20px;
-        padding: 2.2rem;
+        background: #FFFFFF;
+        border: 1px solid #E5E9F0;
+        border-radius: 12px;
+        padding: 1.5rem 1.6rem;
         height: 100%;
-        backdrop-filter: blur(10px);
-        box-shadow: 0 10px 30px rgba(0, 0, 0, 0.2);
+        box-shadow: 0 1px 3px rgba(23, 32, 51, 0.04);
     }
     .welcome-heading {
-        color: #F8FAFC !important;
-        font-size: 1.35rem !important;
-        font-weight: 700 !important;
+        color: #172033 !important;
+        font-size: 1.15rem !important;
+        font-weight: 600 !important;
         margin-top: 0 !important;
-        margin-bottom: 0.8rem !important;
-        letter-spacing: -0.02em !important;
+        margin-bottom: 0.6rem !important;
+        letter-spacing: -0.01em !important;
     }
     .welcome-desc {
-        color: #94A3B8;
-        font-size: 0.95rem;
-        line-height: 1.6;
-        margin-bottom: 1.5rem;
+        color: #64748B;
+        font-size: 0.9rem;
+        line-height: 1.55;
+        margin-bottom: 1.25rem;
     }
     .architecture-diagram-container {
-        background: #05070B;
-        border: 1px solid rgba(255, 255, 255, 0.04);
-        border-radius: 14px;
-        padding: 1.5rem;
+        background: #F7F8FA;
+        border: 1px solid #E5E9F0;
+        border-radius: 10px;
+        padding: 1rem;
         display: flex;
         justify-content: center;
         align-items: center;
     }
     .welcome-feature-card {
         display: flex;
-        gap: 1.2rem;
-        background: rgba(30, 41, 59, 0.2);
-        border: 1px solid rgba(255, 255, 255, 0.03);
-        border-radius: 14px;
-        padding: 1.1rem;
-        margin-bottom: 1.1rem;
-        transition: all 0.3s ease;
-    }
-    .welcome-feature-card:hover {
-        transform: translateY(-2px);
-        border-color: rgba(99, 102, 241, 0.25);
-        background: rgba(30, 41, 59, 0.35);
-        box-shadow: 0 6px 20px rgba(0, 0, 0, 0.15);
+        gap: 0.9rem;
+        background: #F7F8FA;
+        border: 1px solid #E5E9F0;
+        border-radius: 10px;
+        padding: 0.95rem 1rem;
+        margin-bottom: 0.8rem;
     }
     .feature-icon {
-        font-size: 1.4rem;
-        background: rgba(99, 102, 241, 0.1);
-        border-radius: 10px;
-        width: 44px;
-        height: 44px;
+        font-size: 1.1rem;
+        background: #EEF2FA;
+        color: #315EAA;
+        border-radius: 8px;
+        width: 38px;
+        height: 38px;
         display: flex;
         align-items: center;
         justify-content: center;
-        border: 1px solid rgba(99, 102, 241, 0.25);
+        border: 1px solid #D5E0F2;
+        flex-shrink: 0;
+        font-weight: 600;
     }
     .feature-text {
         flex: 1;
     }
     .feature-text h4 {
-        color: #F1F5F9 !important;
-        margin: 0 0 4px 0 !important;
-        font-size: 0.95rem !important;
+        color: #172033 !important;
+        margin: 0 0 3px 0 !important;
+        font-size: 0.9rem !important;
         font-weight: 600 !important;
     }
     .feature-text p {
-        color: #94A3B8;
+        color: #64748B;
         margin: 0 !important;
         font-size: 0.8rem !important;
         line-height: 1.45 !important;
     }
-    
-    /* Modern KPI Cards Grid */
+
+    /* KPI Cards Grid */
     .kpi-container {
-        display: flex;
-        flex-wrap: wrap;
-        gap: 1.2rem;
-        margin-bottom: 2.2rem;
+        display: grid;
+        grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+        gap: 1rem;
+        margin-bottom: 1.5rem;
     }
     .kpi-card {
-        flex: 1;
-        min-width: 220px;
-        background: linear-gradient(135deg, rgba(13, 19, 31, 0.4) 0%, rgba(9, 13, 22, 0.6) 100%);
-        border: 1px solid rgba(255, 255, 255, 0.05);
-        border-radius: 16px;
-        padding: 1.5rem 1.8rem;
-        text-align: center;
-        box-shadow: 0 10px 30px rgba(0, 0, 0, 0.25);
-        backdrop-filter: blur(10px);
-        transition: all 0.35s cubic-bezier(0.4, 0, 0.2, 1);
+        background: #FFFFFF;
+        border: 1px solid #E5E9F0;
+        border-radius: 10px;
+        padding: 1.15rem 1.25rem;
+        text-align: left;
+        box-shadow: 0 1px 3px rgba(23, 32, 51, 0.04);
         position: relative;
         overflow: hidden;
-        animation: fadeInUp 0.5s ease-out forwards;
-    }
-    @keyframes fadeInUp {
-        from { opacity: 0; transform: translateY(15px); }
-        to { opacity: 1; transform: translateY(0); }
     }
     .kpi-card::before {
         content: "";
@@ -525,224 +502,269 @@ st.markdown("""
         left: 0;
         width: 100%;
         height: 3px;
-        opacity: 0.8;
     }
     .kpi-card-blue::before {
-        background: linear-gradient(90deg, #60A5FA, #3B82F6);
+        background: #315EAA;
     }
     .kpi-card-amber::before {
-        background: linear-gradient(90deg, #FBBF24, #D97706);
+        background: #16845B;
     }
     .kpi-card-emerald::before {
-        background: linear-gradient(90deg, #34D399, #059669);
+        background: #315EAA;
     }
-    .kpi-card:hover {
-        transform: translateY(-5px);
-        border-color: rgba(99, 102, 241, 0.35);
-        box-shadow: 0 15px 35px rgba(99, 102, 241, 0.18);
+    .kpi-card-review::before {
+        background: #B7791F;
     }
     .kpi-value {
-        font-size: 2.85rem;
-        font-weight: 800;
-        line-height: 1.1;
-        margin-bottom: 0.4rem;
-        color: #F8FAFC;
-        letter-spacing: -0.03em;
+        font-size: 2rem;
+        font-weight: 700;
+        line-height: 1.15;
+        margin-bottom: 0.25rem;
+        color: #172033;
+        letter-spacing: -0.02em;
     }
     .kpi-label {
-        font-size: 0.8rem;
+        font-size: 0.78rem;
         color: #64748B;
         text-transform: uppercase;
         font-weight: 600;
-        letter-spacing: 0.05em;
+        letter-spacing: 0.04em;
     }
-    
-    /* Stripe/Notion Sub-navigation Tabs */
+    .kpi-subtext {
+        font-size: 0.75rem;
+        color: #64748B;
+        margin-top: 4px;
+    }
+
+    /* Tabs Navigation */
     .stTabs [data-baseweb="tab-list"] {
-        gap: 0.5rem !important;
-        border-bottom: 1px solid rgba(255, 255, 255, 0.05) !important;
-        padding-bottom: 6px !important;
+        gap: 0.25rem !important;
+        border-bottom: 1px solid #E5E9F0 !important;
+        padding-bottom: 0 !important;
     }
     .stTabs [data-baseweb="tab"] {
         background-color: transparent !important;
         border: none !important;
-        border-radius: 8px !important;
-        padding: 10px 18px !important;
-        font-size: 0.95rem !important;
+        border-bottom: 2px solid transparent !important;
+        border-radius: 6px 6px 0 0 !important;
+        padding: 10px 16px !important;
+        font-size: 0.9rem !important;
         font-weight: 500 !important;
         color: #64748B !important;
-        transition: all 0.3s ease !important;
+        transition: color 0.15s ease, background-color 0.15s ease !important;
     }
     .stTabs [data-baseweb="tab"]:hover {
-        color: #E2E8F0 !important;
-        background-color: rgba(255, 255, 255, 0.03) !important;
+        color: #172033 !important;
+        background-color: #EEF2F7 !important;
     }
     .stTabs [aria-selected="true"] {
-        background-color: rgba(99, 102, 241, 0.1) !important;
-        color: #818CF8 !important;
+        background-color: #FFFFFF !important;
+        color: #315EAA !important;
         font-weight: 600 !important;
-        border-bottom: 2px solid #6366F1 !important;
+        border-bottom: 2px solid #315EAA !important;
     }
-    
+
+    .section-heading {
+        color: #172033;
+        font-size: 1.15rem;
+        font-weight: 600;
+        margin: 1.1rem 0 0.35rem 0;
+    }
+    .section-desc {
+        color: #64748B;
+        font-size: 0.88rem;
+        line-height: 1.5;
+        margin: 0 0 1rem 0;
+    }
+
+    /* Status Legend Bar */
+    .status-legend-bar {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 10px;
+        margin-bottom: 1rem;
+        padding: 10px 14px;
+        background: #FFFFFF;
+        border: 1px solid #E5E9F0;
+        border-radius: 10px;
+        align-items: center;
+    }
+    .status-pill {
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+        font-size: 0.78rem;
+        color: #475569;
+        font-weight: 500;
+    }
+    .status-swatch {
+        width: 9px;
+        height: 9px;
+        border-radius: 50%;
+        display: inline-block;
+    }
+
     /* Cluster Group Cards */
     .group-card {
-        background: linear-gradient(135deg, rgba(30, 41, 59, 0.15) 0%, rgba(13, 19, 31, 0.3) 100%);
-        border: 1px solid rgba(255, 255, 255, 0.04);
-        border-left: 4px solid #6366F1;
-        border-radius: 14px;
-        padding: 1.4rem 1.6rem;
-        margin-bottom: 1.2rem;
-        box-shadow: 0 4px 20px rgba(0, 0, 0, 0.15);
-        transition: all 0.3s ease;
-    }
-    .group-card:hover {
-        transform: translateX(4px);
-        border-color: rgba(99, 102, 241, 0.3);
-        background: linear-gradient(135deg, rgba(30, 41, 59, 0.25) 0%, rgba(13, 19, 31, 0.4) 100%);
+        background: #FFFFFF;
+        border: 1px solid #E5E9F0;
+        border-left: 4px solid #315EAA;
+        border-radius: 10px;
+        padding: 1.15rem 1.35rem;
+        margin-bottom: 0.9rem;
+        box-shadow: 0 1px 3px rgba(23, 32, 51, 0.04);
     }
     .group-title {
-        font-size: 1.2rem;
-        font-weight: 700;
-        color: #F8FAFC;
-        margin-bottom: 0.9rem;
+        font-size: 1.02rem;
+        font-weight: 600;
+        color: #172033;
+        margin-bottom: 0.7rem;
         display: flex;
         align-items: center;
         gap: 0.5rem;
-        letter-spacing: -0.01em;
     }
     .group-item {
-        font-size: 0.95rem;
-        color: #CBD5E1;
-        padding: 0.6rem 0;
-        border-bottom: 1px solid rgba(255, 255, 255, 0.03);
+        font-size: 0.9rem;
+        color: #172033;
+        padding: 0.5rem 0;
+        border-bottom: 1px solid #E5E9F0;
         line-height: 1.5;
     }
     .group-item:last-of-type {
         border-bottom: none;
     }
-    
-    /* YAKE Keyword Badges */
+
+    /* Keyword Badges */
     .badge-container {
-        margin-top: 1rem;
+        margin-top: 0.75rem;
     }
     .keyword-badge {
         display: inline-block;
-        background: rgba(99, 102, 241, 0.08);
-        color: #818CF8;
-        border: 1px solid rgba(99, 102, 241, 0.2);
-        padding: 0.3rem 0.7rem;
-        border-radius: 8px;
+        background: #F1F5F9;
+        color: #315EAA;
+        border: 1px solid #E5E9F0;
+        padding: 0.2rem 0.6rem;
+        border-radius: 6px;
         font-size: 0.75rem;
-        font-weight: 600;
-        margin-right: 0.4rem;
-        margin-bottom: 0.4rem;
-        transition: all 0.2s ease;
+        font-weight: 500;
+        margin-right: 0.35rem;
+        margin-bottom: 0.35rem;
     }
-    .keyword-badge:hover {
-        background: rgba(99, 102, 241, 0.18);
-        color: #F8FAFC;
-        border-color: rgba(99, 102, 241, 0.4);
-    }
-    
-    /* Diagnostic Overlapping Match Cards */
+
+    /* Match & Review Cards */
     .match-card {
-        background: rgba(13, 19, 31, 0.25);
-        border: 1px solid rgba(255, 255, 255, 0.04);
-        border-radius: 14px;
-        padding: 1.3rem 1.5rem;
-        margin-bottom: 1.1rem;
-        transition: all 0.3s ease;
-    }
-    .match-card:hover {
-        border-color: rgba(99, 102, 241, 0.25);
-        background: rgba(13, 19, 31, 0.4);
-        box-shadow: 0 4px 15px rgba(0, 0, 0, 0.1);
+        background: #FFFFFF;
+        border: 1px solid #E5E9F0;
+        border-radius: 10px;
+        padding: 1.1rem 1.3rem;
+        margin-bottom: 0.9rem;
+        box-shadow: 0 1px 3px rgba(23, 32, 51, 0.04);
     }
     .match-header {
         display: flex;
         justify-content: space-between;
         align-items: center;
-        margin-bottom: 1rem;
+        flex-wrap: wrap;
+        gap: 8px;
+        margin-bottom: 0.75rem;
+        padding-bottom: 0.6rem;
+        border-bottom: 1px solid #F1F5F9;
     }
     .match-text-container {
-        font-size: 0.95rem;
-        color: #E2E8F0;
-        line-height: 1.6;
+        font-size: 0.9rem;
+        color: #172033;
+        line-height: 1.55;
     }
     .match-badge {
-        font-size: 0.75rem;
-        font-weight: 700;
-        padding: 4px 10px;
-        border-radius: 8px;
-        letter-spacing: 0.03em;
+        font-size: 0.72rem;
+        font-weight: 600;
+        padding: 3px 9px;
+        border-radius: 6px;
+        letter-spacing: 0.02em;
     }
     .badge-high {
-        background-color: rgba(16, 185, 129, 0.08) !important;
-        color: #34D399 !important;
-        border: 1px solid rgba(16, 185, 129, 0.2) !important;
+        background-color: #ECFDF5 !important;
+        color: #16845B !important;
+        border: 1px solid #A7F3D0 !important;
     }
     .badge-medium {
-        background-color: rgba(245, 158, 11, 0.08) !important;
-        color: #FBBF24 !important;
-        border: 1px solid rgba(245, 158, 11, 0.2) !important;
+        background-color: #EBF4F0 !important;
+        color: #16845B !important;
+        border: 1px solid #BEE3D3 !important;
     }
     .badge-low {
-        background-color: rgba(239, 68, 68, 0.08) !important;
-        color: #F87171 !important;
-        border: 1px solid rgba(239, 68, 68, 0.2) !important;
+        background-color: #F1F5F9 !important;
+        color: #475569 !important;
+        border: 1px solid #CBD5E1 !important;
     }
-    
-    /* Control Bar Legend & Size Selectors */
+    .badge-review {
+        background-color: #FEF7EC !important;
+        color: #B7791F !important;
+        border: 1px solid #F3D9B1 !important;
+    }
+    .badge-danger {
+        background-color: #FEF2F2 !important;
+        color: #C24141 !important;
+        border: 1px solid #FECACA !important;
+    }
+
+    /* Graph Legend */
     .graph-legend-container {
         display: flex;
         align-items: center;
-        gap: 16px;
-        background: rgba(13, 19, 31, 0.3);
-        border: 1px solid rgba(255, 255, 255, 0.04);
-        padding: 8px 16px;
-        border-radius: 10px;
+        flex-wrap: wrap;
+        gap: 14px;
+        background: #FFFFFF;
+        border: 1px solid #E5E9F0;
+        padding: 8px 14px;
+        border-radius: 8px;
         width: fit-content;
-        margin-bottom: 1rem;
+        margin-bottom: 0.75rem;
     }
     .legend-item {
         display: flex;
         align-items: center;
-        gap: 8px;
+        gap: 7px;
         font-size: 0.8rem;
-        color: #94A3B8;
+        color: #475569;
     }
     .legend-dot {
         width: 10px;
         height: 10px;
         border-radius: 50%;
-        background: #090D16;
-        border: 2px solid #6366F1;
+        background: #FFFFFF;
+        border: 2px solid #315EAA;
         display: inline-block;
     }
     .legend-line {
-        width: 24px;
+        width: 22px;
         height: 2px;
-        background: rgba(99, 102, 241, 0.35);
+        background: #315EAA;
         display: inline-block;
     }
-    
-    /* Glassmorphic Alert Banners */
+
+    /* Streamlit Notifications & Widgets */
     div[data-testid="stNotification"] {
-        background: rgba(13, 19, 31, 0.4) !important;
-        border: 1px solid rgba(255, 255, 255, 0.04) !important;
-        border-radius: 12px !important;
-        backdrop-filter: blur(10px) !important;
-        box-shadow: 0 4px 15px rgba(0, 0, 0, 0.1) !important;
+        background: #FFFFFF !important;
+        border: 1px solid #E5E9F0 !important;
+        border-radius: 10px !important;
+        box-shadow: 0 1px 2px rgba(23, 32, 51, 0.04) !important;
     }
     div[data-testid="stNotification"] [data-testid="stNotificationContent"] {
-        color: #CBD5E1 !important;
+        color: #172033 !important;
     }
-    
-    /* Style Slider Component */
-    div[data-testid="stSlider"] div[data-testid="stWidgetLabel"] p {
-        font-size: 0.9rem !important;
-        font-weight: 600 !important;
-        color: #CBD5E1 !important;
+
+    div[data-testid="stSlider"] div[data-testid="stWidgetLabel"] p,
+    div[data-testid="stCheckbox"] label p {
+        font-size: 0.86rem !important;
+        font-weight: 500 !important;
+        color: #172033 !important;
+    }
+
+    /* Graph Container Framing */
+    div[data-testid="stIFrame"] iframe {
+        border: 1px solid #E5E9F0 !important;
+        border-radius: 10px !important;
     }
 </style>
 """, unsafe_allow_html=True)
@@ -785,7 +807,7 @@ def create_graph(data, similarity_matrix, threshold, height=520, max_nodes=None,
     for i, j, score in selection.selected_edges:
         G.add_edge(i, j, weight=float(round(score, 2)), title=f"Cosine Similarity: {score:.2f}")
 
-    # Set PyVis configurations aligning to modern dark layout
+    # Keep dark canvas inside PyVis for high node contrast while updating typography
     net = Network(
         height=f"{height}px",
         width="100%",
@@ -813,7 +835,7 @@ def create_graph(data, similarity_matrix, threshold, height=520, max_nodes=None,
             "font": {
                 "color": "#E2E8F0",
                 "size": 12,
-                "face": "Outfit"
+                "face": "Inter, -apple-system, BlinkMacSystemFont, sans-serif"
             },
             "shape": "dot",
             "size": 18
@@ -853,51 +875,52 @@ def create_graph(data, similarity_matrix, threshold, height=520, max_nodes=None,
 with st.sidebar:
     render_html("""
     <div class="brand-sidebar">
-        <div style="display:flex; align-items:center; gap:10px;">
-            <span class="sidebar-logo-pulse"></span>
-            <h2 style='margin:0; font-weight:800; color:#F8FAFC; font-size:1.45rem; letter-spacing:-0.02em;'>DUPDETECTOR <span style="color:#6366F1;">AI</span></h2>
+        <div style="display:flex; align-items:center; gap:9px;">
+            <span class="sidebar-brand-mark"></span>
+            <h2 style='margin:0; font-weight:700; color:#172033; font-size:1.3rem; letter-spacing:-0.02em;'>DupDetector <span style="color:#315EAA;">AI</span></h2>
         </div>
-        <p style='margin:4px 0 0 0; color:#64748B; font-size:0.72rem; font-weight:600; text-transform:uppercase; letter-spacing:0.06em;'>AI Pipeline Channel</p>
+        <p style='margin:4px 0 0 0; color:#64748B; font-size:0.74rem; font-weight:500;'>Semantic Deduplication &amp; Review</p>
     </div>
     """)
-    
-    st.subheader("📂 Ingestion Channel")
+
+    st.subheader("Data Input")
     option = st.radio(
-        "Select Input Source", 
+        "Select Input Source",
         ["Manual Feed", "CSV Spreadsheet", "PDF Document"],
         label_visibility="collapsed"
     )
-    
+
     data = []
     input_validation_error = False
-    
-    # Render input configurations matching the redesigned canvas card system
+
     if option == "Manual Feed":
         render_html("""
         <div class="input-card-header">
-            <h4>Manual Text Canvas</h4>
-            <p>Input raw text lines manually (one record per line):</p>
+            <h4>Manual Text Input</h4>
+            <p>Enter one record per line. Blank lines are skipped automatically.</p>
         </div>
         """)
         user_input = st.text_area(
-            "Records Input", 
+            "Records Input",
             value="The weather is very sunny and warm today.\nIt is extremely bright, sunny, and warm outside.\nMachine learning models require a lot of computational power.\nTraining neural networks is computationally expensive.\nEl clima está muy soleado hoy.\nDesigning databases requires normal form scaling.",
-            height=180,
+            height=175,
             label_visibility="collapsed"
         )
         if user_input:
             try:
                 data = parse_manual_records(user_input)
+                if data:
+                    render_html(f'<span class="input-meta-pill">{len(data)} record(s) ready</span>')
             except UploadValidationError as exc:
                 data = []
                 input_validation_error = True
-                st.error(f"⚠️ {exc}")
-            
+                st.error(f"{exc}")
+
     elif option == "CSV Spreadsheet":
         render_html("""
         <div class="input-card-header">
-            <h4>Structured Spreadsheet Channel</h4>
-            <p>Upload CSV table (first column parsed):</p>
+            <h4>CSV File Upload</h4>
+            <p>Upload a UTF-8 .csv spreadsheet. The first column is extracted per row.</p>
         </div>
         """)
         file = st.file_uploader("Upload CSV File", type=["csv"], label_visibility="collapsed")
@@ -905,17 +928,17 @@ with st.sidebar:
             try:
                 raw_bytes = read_uploaded_file_bytes(file, "CSV")
                 data = parse_csv_bytes(raw_bytes)
-                st.success(f"✓ Loaded {len(data)} rows successfully")
+                st.success(f"Loaded {len(data)} record(s) from CSV.")
             except UploadValidationError as exc:
                 data = []
                 input_validation_error = True
-                st.error(f"⚠️ {exc}")
-            
+                st.error(f"{exc}")
+
     elif option == "PDF Document":
         render_html("""
         <div class="input-card-header">
-            <h4>PDF Document Reader</h4>
-            <p>Upload PDF file to extract line records:</p>
+            <h4>PDF Document Upload</h4>
+            <p>Upload a searchable .pdf document. Text lines are extracted across pages.</p>
         </div>
         """)
         file = st.file_uploader("Upload PDF File", type=["pdf"], label_visibility="collapsed")
@@ -923,56 +946,61 @@ with st.sidebar:
             try:
                 raw_bytes = read_uploaded_file_bytes(file, "PDF")
                 data = parse_pdf_bytes(raw_bytes)
-                st.success(f"✓ Extracted {len(data)} document elements")
+                st.success(f"Extracted {len(data)} line(s) from PDF.")
             except UploadValidationError as exc:
                 data = []
                 input_validation_error = True
-                st.error(f"⚠️ {exc}")
+                st.error(f"{exc}")
 
-    st.markdown("<hr style='border-color: rgba(255,255,255,0.05); margin: 1.8rem 0 1.2rem 0;'>", unsafe_allow_html=True)
-    st.subheader("🎚️ Model Parameters")
-    threshold = st.slider("Similarity Cutoff Threshold", min_value=0.0, max_value=1.0, value=0.75, step=0.05)
+    st.markdown("<hr style='border-color: #E5E9F0; margin: 1.25rem 0 1rem 0;'>", unsafe_allow_html=True)
+    st.subheader("Analysis Settings")
+    threshold = st.slider(
+        "Similarity Cutoff Threshold",
+        min_value=0.0,
+        max_value=1.0,
+        value=0.75,
+        step=0.05,
+        help="Minimum hybrid score required for confirmed duplicate grouping (default: 0.75)."
+    )
 
     allow_external_translation = st.checkbox(
         "Allow sending records that require translation to Google Translate",
         value=False,
     )
     st.caption(
-        "External provider notice: Google Translate is an external third-party service. "
-        "When checked, only records requiring translation (non-English or ambiguous text) "
-        "are sent externally; when unchecked, no text leaves this application. Do not "
-        "submit confidential, personal, or sensitive information."
+        "Privacy notice: When unchecked, all analysis stays local using the multilingual model. "
+        "When checked, non-English or ambiguous lines may be sent to Google Translate; avoid submitting confidential data."
     )
-    
-    st.markdown("<br>", unsafe_allow_html=True)
-    run_pipeline = st.button("⚡ Execute AI Analysis", type="primary", use_container_width=True)
+
+    st.markdown("<div style='height: 0.6rem;'></div>", unsafe_allow_html=True)
+    run_pipeline = st.button("Run Duplicate Analysis", type="primary", use_container_width=True)
 
 # 7. HEADER RENDER ENGINE
 def render_hero_header(stats_html=None):
     if stats_html is None:
         stats_html = """
-        <div class="spec-card">
-            <div class="spec-value">Sentence-BERT</div>
-            <div class="spec-label">Neural Engine</div>
+        <div class="spec-card" style="border-top: 3px solid #315EAA !important;">
+            <div class="spec-value">MiniLM-L12-v2</div>
+            <div class="spec-label">Embedding Model</div>
         </div>
-        <div class="spec-card">
-            <div class="spec-value">384 Dimensions</div>
-            <div class="spec-label">Vector Space</div>
+        <div class="spec-card" style="border-top: 3px solid #16845B !important;">
+            <div class="spec-value">Hybrid + Entity</div>
+            <div class="spec-label">Conflict Guard</div>
         </div>
-        <div class="spec-card">
+        <div class="spec-card" style="border-top: 3px solid #B7791F !important;">
             <div class="spec-value">Multilingual</div>
-            <div class="spec-label">Language Parser</div>
+            <div class="spec-label">EN / HI / MR / ES</div>
         </div>
         """
     hero_html = f"""
     <div class="hero-container">
         <div class="hero-content">
             <div class="hero-logo-row">
-                <span class="hero-badge">ENTERPRISE CORE</span>
-                <span class="hero-status"><span class="status-pulse"></span> PIPELINE ACTIVE</span>
+                <span class="hero-badge">Enterprise Workspace</span>
+                <span class="hero-status"><span class="status-dot"></span> Engine Ready</span>
             </div>
-            <h1 class="hero-title">⚡ DUPDETECTOR <span class="highlight">AI</span></h1>
-            <p class="hero-subtitle">High-Performance Neural Text De-duplication & Cluster Analytics Dashboard</p>
+            <h1 class="hero-title">DupDetector <span class="highlight">AI</span></h1>
+            <p class="hero-subtitle">Multilingual Semantic Deduplication, Critical-Conflict Protection &amp; Cluster Analytics</p>
         </div>
         <div class="hero-stats">
             {stats_html}
@@ -1002,6 +1030,10 @@ if 'keywords' not in st.session_state:
     st.session_state['keywords'] = {}
 if 'translation_summary' not in st.session_state:
     st.session_state['translation_summary'] = None
+if '_cached_graph_key' not in st.session_state:
+    st.session_state['_cached_graph_key'] = None
+if '_cached_graph_html' not in st.session_state:
+    st.session_state['_cached_graph_html'] = None
 
 # 8. EXECUTE PIPELINE OR RENDER INITIAL STATE
 if run_pipeline:
@@ -1111,39 +1143,49 @@ if st.session_state['similarity_matrix'] is not None:
         record_count=len(cleaned_data),
     )
 
+    total_reviews = len(blocked_review_pairs) + len(candidate_review_pairs)
+
     # Compile dynamic metrics cards for the header stats block
     stats_html = f"""
-    <div class="spec-card" style="border-top:3px solid #3B82F6 !important;">
+    <div class="spec-card" style="border-top: 3px solid #315EAA !important;">
         <div class="spec-value">{total_records}</div>
         <div class="spec-label">Records Analyzed</div>
     </div>
-    <div class="spec-card" style="border-top:3px solid #F59E0B !important;">
+    <div class="spec-card" style="border-top: 3px solid #16845B !important;">
         <div class="spec-value">{total_matches}</div>
-        <div class="spec-label">Connections</div>
+        <div class="spec-label">Confirmed Pairs</div>
     </div>
-    <div class="spec-card" style="border-top:3px solid #10B981 !important;">
-        <div class="spec-value">{total_groups}</div>
-        <div class="spec-label">Duplicate Groups</div>
+    <div class="spec-card" style="border-top: 3px solid #B7791F !important;">
+        <div class="spec-value">{total_reviews}</div>
+        <div class="spec-label">Review Items</div>
     </div>
     """
-    
-    # Render premium header
+
+    # Render enterprise header
     render_hero_header(stats_html)
-    
+
     # 10. KPI METRIC CARDS
     kpi_html = f"""
     <div class="kpi-container">
         <div class="kpi-card kpi-card-blue">
             <div class="kpi-value">{total_records}</div>
             <div class="kpi-label">Total Input Nodes</div>
+            <div class="kpi-subtext">Cleaned records evaluated</div>
         </div>
         <div class="kpi-card kpi-card-amber">
             <div class="kpi-value">{total_matches}</div>
             <div class="kpi-label">Similar Matches (&ge; {threshold:.2f})</div>
+            <div class="kpi-subtext">Auto-confirmed pairs</div>
         </div>
         <div class="kpi-card kpi-card-emerald">
             <div class="kpi-value">{total_groups}</div>
             <div class="kpi-label">Aggregated Clusters</div>
+            <div class="kpi-subtext">Connected duplicate groups</div>
+        </div>
+        <div class="kpi-card kpi-card-review">
+            <div class="kpi-value">{total_reviews}</div>
+            <div class="kpi-label">Human Review Queue</div>
+            <div class="kpi-subtext">{len(blocked_review_pairs)} critical &middot; {len(candidate_review_pairs)} candidate</div>
         </div>
     </div>
     """
@@ -1173,17 +1215,17 @@ if st.session_state['similarity_matrix'] is not None:
     
     # 11. TABS NAVIGATION PANEL
     tab1, tab2, tab3, tab4 = st.tabs([
-        "📊 Duplicate Clusters", 
-        "🌐 Similarity Network Graph", 
-        "🔍 Detailed Matched Pairs", 
-        "📑 Cosine Matrix Heatmap"
+        "Duplicate Clusters",
+        "Similarity Network Graph",
+        "Matched & Review Pairs",
+        "Cosine Similarity Matrix"
     ])
-    
+
     # TAB 1: DUPLICATE CLUSTERS
     with tab1:
-        render_html("<h3 style='color:#F8FAFC; margin-top:1.5rem; font-weight:700;'>Cluster Analysis Groups</h3>")
+        render_html("<h3 class='section-heading'>Cluster Analysis Groups</h3>")
         render_html(
-            f"<p style='color:#94A3B8; font-size:0.95rem; margin-bottom:1.5rem;'>Below are clusters of records sharing semantic similarity at or above the set cutoff parameter (Score &ge; {threshold:.2f}). Hybrid checks filter critical-difference conflicts.</p>"
+            f"<p class='section-desc'>Records grouped by connected semantic similarity at or above the set cutoff parameter (Score &ge; {threshold:.2f}). Critical-difference pairs are excluded automatically and surfaced for human review.</p>"
         )
         
         max_displayed_groups = 100
@@ -1212,24 +1254,22 @@ if st.session_state['similarity_matrix'] is not None:
                 
     # TAB 2: SIMILARITY NETWORK GRAPH
     with tab2:
-        render_html("<h3 style='color:#F8FAFC; margin-top:1.5rem; font-weight:700;'>Network Topology Space</h3>")
-        render_html("<p style='color:#94A3B8; font-size:0.95rem; margin-bottom:1.5rem;'>Nodes represent input items. Edges indicate semantic connections. Click on a node to isolate its connected duplicates.</p>")
-        
+        render_html("<h3 class='section-heading'>Similarity Network Topology</h3>")
+        render_html("<p class='section-desc'>Nodes represent input records and edges indicate confirmed hybrid similarity links. Click any node to focus on its directly connected duplicates.</p>")
+
         # Legend and Maximize Control bar for graph
-        graph_ctrl_cols = st.columns([1, 1], gap="medium")
+        graph_ctrl_cols = st.columns([1.2, 0.8], gap="medium")
         with graph_ctrl_cols[0]:
             render_html("""
             <div class="graph-legend-container">
-                <div class="legend-item"><span class="legend-dot"></span> Node</div>
+                <div class="legend-item"><span class="legend-dot"></span> Record Node</div>
                 <div class="legend-item"><span class="legend-line"></span> Semantic Link (Score &ge; Threshold)</div>
             </div>
             """)
-            
+
         with graph_ctrl_cols[1]:
-            st.markdown('<div style="text-align: right; margin-top:4px;">', unsafe_allow_html=True)
-            expand_graph = st.checkbox("🖥️ Maximize Visualization Space", value=False)
-            st.markdown('</div>', unsafe_allow_html=True)
-            
+            expand_graph = st.checkbox("Expand Graph Height", value=False)
+
         # Select Graph Height dynamically based on maximize checkbox
         graph_height = 700 if expand_graph else 520
 
@@ -1243,21 +1283,37 @@ if st.session_state['similarity_matrix'] is not None:
                 f"Visualization limits apply to this graph only — KPIs, clusters, matched pairs, and similarity scores reflect all {graph_selection.total_nodes} records."
             )
 
-        # Re-generate Graph HTML in memory using dynamic settings
-        graph_html = create_graph(original_data, similarity_matrix, threshold, height=graph_height)
-        
-        # Inject custom styles/fonts inside the iframe for cohesive design
-        font_link = '<link href="https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;500;600;700&display=swap" rel="stylesheet">'
-        graph_html = graph_html.replace("</head>", f"{font_link}</head>")
-        
+        # Reuse cached Graph HTML across unrelated UI reruns unless run_id/threshold/height changed
+        graph_cache_key = (
+            st.session_state.get('run_id'),
+            float(threshold),
+            int(graph_height),
+        )
+        if (
+            st.session_state.get('_cached_graph_key') == graph_cache_key
+            and st.session_state.get('_cached_graph_html')
+        ):
+            graph_html = st.session_state['_cached_graph_html']
+        else:
+            graph_html = create_graph(original_data, similarity_matrix, threshold, height=graph_height)
+            st.session_state['_cached_graph_key'] = graph_cache_key
+            st.session_state['_cached_graph_html'] = graph_html
+
         components.html(graph_html, height=graph_height + 10)
-        
+
     # TAB 3: DETAILED MATCHED PAIRS
     with tab3:
-        render_html("<h3 style='color:#F8FAFC; margin-top:1.5rem; font-weight:700;'>Diagnostic Match Logs</h3>")
+        render_html("<h3 class='section-heading'>Matched Pairs &amp; Human Review Queue</h3>")
         render_html(
-            f"<p style='color:#94A3B8; font-size:0.95rem; margin-bottom:1.5rem;'>Candidate pairs meeting the selected cutoff (Hybrid Score &ge; {threshold:.2f}). Severity badges reflect fixed similarity-strength bands (EXACT DUPLICATE: identical original text; CRITICAL: &ge; 0.90; MODERATE: 0.80&ndash;0.89; LOW: &lt; 0.80) independent of the cutoff slider.</p>"
+            f"<p class='section-desc'>Review auto-confirmed duplicates (Hybrid Score &ge; {threshold:.2f}) separately from critical-difference alerts and candidate-review recommendations. Severity bands: EXACT DUPLICATE: identical text; CRITICAL: &ge; 0.90; MODERATE: 0.80&ndash;0.89; LOW: &lt; 0.80.</p>"
         )
+        render_html(f"""
+        <div class="status-legend-bar">
+            <span class="status-pill"><span class="status-swatch" style="background:#16845B;"></span> Confirmed Duplicate ({len(detailed_pairs)})</span>
+            <span class="status-pill"><span class="status-swatch" style="background:#C24141;"></span> Critical Difference ({len(blocked_review_pairs)})</span>
+            <span class="status-pill"><span class="status-swatch" style="background:#B7791F;"></span> Candidate Review &mdash; Not Auto-Grouped ({len(candidate_review_pairs)})</span>
+        </div>
+        """)
         
         max_displayed_matches = 100
         max_displayed_alerts = 50
@@ -1327,12 +1383,12 @@ if st.session_state['similarity_matrix'] is not None:
 
             if blocked_review_pairs:
                 render_html(
-                    "<h4 style='color:#FBBF24; margin-top:1.75rem; font-weight:700;'>"
-                    "Critical Difference &amp; Human-Review Alerts</h4>"
+                    "<h4 style='color:#C24141; margin-top:1.5rem; margin-bottom:0.25rem; font-weight:600;'>"
+                    "Critical Difference Alerts (Blocked from Grouping)</h4>"
                 )
                 render_html(
-                    f"<p style='color:#94A3B8; font-size:0.9rem; margin-bottom:1.0rem;'>"
-                    f"Pairs with Semantic Similarity &ge; {threshold:.2f} that were prevented from automatic duplicate grouping because critical differences were detected.</p>"
+                    f"<p class='section-desc'>"
+                    f"Pairs with Semantic Similarity &ge; {threshold:.2f} that were prevented from automatic duplicate grouping because critical factual, entity, numeric, or polarity differences were detected.</p>"
                 )
                 for alert_idx, item in enumerate(blocked_review_pairs[:max_displayed_alerts]):
                     i = item["i"]
@@ -1345,7 +1401,7 @@ if st.session_state['similarity_matrix'] is not None:
                     render_html(
                         build_match_card_html(
                             match_number=alert_idx + 1,
-                            badge_style="badge-high",
+                            badge_style="badge-danger",
                             level_text="CRITICAL DIFFERENCE",
                             score=item["hybrid_score"],
                             record_a=original_data[i],
@@ -1367,12 +1423,12 @@ if st.session_state['similarity_matrix'] is not None:
 
             if candidate_review_pairs:
                 render_html(
-                    "<h4 style='color:#38BDF8; margin-top:1.75rem; font-weight:700;'>"
+                    "<h4 style='color:#B7791F; margin-top:1.5rem; margin-bottom:0.25rem; font-weight:600;'>"
                     "Potential Semantic Matches (Candidate Review &mdash; Not Auto-Grouped)</h4>"
                 )
                 render_html(
-                    f"<p style='color:#94A3B8; font-size:0.9rem; margin-bottom:1.0rem;'>"
-                    f"Pairs below the confirmed match cutoff ({threshold:.2f}) with zero critical differences detected, surfaced for human review based on borderline semantic or cross-lingual corroboration. Excluded from duplicate clusters and KPI counts.</p>"
+                    f"<p class='section-desc'>"
+                    f"Borderline or cross-lingual pairs below the confirmed match cutoff ({threshold:.2f}) with zero critical differences detected. Surfaced for human review only and excluded from duplicate clusters and KPI totals.</p>"
                 )
                 for cand_idx, item in enumerate(candidate_review_pairs[:max_displayed_alerts]):
                     i = item["i"]
@@ -1385,7 +1441,7 @@ if st.session_state['similarity_matrix'] is not None:
                     render_html(
                         build_match_card_html(
                             match_number=cand_idx + 1,
-                            badge_style="badge-medium",
+                            badge_style="badge-review",
                             level_text="CANDIDATE REVIEW",
                             score=item["hybrid_score"],
                             record_a=original_data[i],
@@ -1398,18 +1454,19 @@ if st.session_state['similarity_matrix'] is not None:
                             risk_flags=analysis.get("risk_flags", []),
                             human_review_recommended=True,
                             card_prefix="Candidate Review",
+                            review_reason_text=item.get("reason") or None,
                         )
                     )
                 if len(candidate_review_pairs) > max_displayed_alerts:
                     st.info(
                         f"Showing top {max_displayed_alerts} of {len(candidate_review_pairs)} candidate-review pairs sorted by hybrid score."
                     )
-                
+
     # TAB 4: COSINE MATRIX HEATMAP
     with tab4:
-        render_html("<h3 style='color:#F8FAFC; margin-top:1.5rem; font-weight:700;'>Raw Cosine Similarity Matrix</h3>")
-        render_html("<p style='color:#94A3B8; font-size:0.95rem; margin-bottom:1.5rem;'>Raw vectors representing exact cosine scores calculated between all parsed records.</p>")
-        
+        render_html("<h3 class='section-heading'>Raw Cosine Similarity Matrix</h3>")
+        render_html("<p class='section-desc'>Pairwise semantic cosine similarity scores computed across all cleaned input records prior to hybrid conflict adjustments.</p>")
+
         matrix_labels = [
             f"Item {record_indices[idx] + 1} ({text[:25]}...)"
             if len(text) > 25
@@ -1417,118 +1474,91 @@ if st.session_state['similarity_matrix'] is not None:
             for idx, text in enumerate(original_data)
         ]
         df_matrix = pd.DataFrame(raw_similarity_matrix, columns=matrix_labels, index=matrix_labels)
-        
+
         # Display the formatted dataframe
         st.dataframe(df_matrix, use_container_width=True)
-        st.success("✓ Matrix computations successfully mapped.")
+        st.caption(f"Matrix dimensions: {len(original_data)} x {len(original_data)} records.")
 
 else:
-    # Render premium header
+    # Render enterprise header
     render_hero_header()
-    
-    # 12. INITIAL WELCOME CANVAS (Empty State Redesign)
+
+    # 12. INITIAL WELCOME CANVAS
     welcome_cols = st.columns([1.1, 0.9], gap="large")
-    
+
     with welcome_cols[0]:
         render_html("""
         <div class="welcome-section">
-            <h3 class="welcome-heading">⚡ Pipeline System Architecture</h3>
+            <h3 class="welcome-heading">How DupDetector AI Works</h3>
             <p class="welcome-desc">
-                DupDetector AI translates, tokenizes, and maps your input records onto a high-dimensional vector space. Nodes and linkages represent deep semantic correlation computed using SOTA deep learning.
+                Select an input source in the sidebar, review the similarity threshold, and run analysis to identify exact duplicates, semantic paraphrases, and records requiring human verification.
             </p>
             <div class="architecture-diagram-container">
-                <svg viewBox="0 0 580 220" width="100%" height="auto" style="display: block;">
-                    <defs>
-                        <linearGradient id="grad-blue" x1="0%" y1="0%" x2="100%" y2="100%">
-                            <stop offset="0%" stop-color="#818cf8"/>
-                            <stop offset="100%" stop-color="#6366f1"/>
-                        </linearGradient>
-                        <linearGradient id="grad-green" x1="0%" y1="0%" x2="100%" y2="100%">
-                            <stop offset="0%" stop-color="#34d399"/>
-                            <stop offset="100%" stop-color="#059669"/>
-                        </linearGradient>
-                        <linearGradient id="grad-purple" x1="0%" y1="0%" x2="100%" y2="100%">
-                            <stop offset="0%" stop-color="#a78bfa"/>
-                            <stop offset="100%" stop-color="#8b5cf6"/>
-                        </linearGradient>
-                        <linearGradient id="line-glow" x1="0%" y1="0%" x2="100%" y2="0%">
-                            <stop offset="0%" stop-color="#6366f1" stop-opacity="0.3"/>
-                            <stop offset="50%" stop-color="#818cf8" stop-opacity="0.8"/>
-                            <stop offset="100%" stop-color="#34d399" stop-opacity="0.3"/>
-                        </linearGradient>
-                    </defs>
-                    <!-- Flow Lines -->
-                    <path d="M 90 110 L 150 110" stroke="url(#line-glow)" stroke-width="3" fill="none"/>
-                    <path d="M 230 110 L 290 110" stroke="url(#line-glow)" stroke-width="3" fill="none"/>
-                    <path d="M 370 110 L 430 110" stroke="url(#line-glow)" stroke-width="3" fill="none"/>
-                    
-                    <!-- Step 1 Node -->
-                    <rect x="10" y="70" width="80" height="80" rx="14" fill="#090D16" stroke="rgba(255,255,255,0.06)" stroke-width="1.5"/>
-                    <text x="50" y="105" text-anchor="middle" fill="#f8fafc" font-size="11" font-weight="700" font-family="'Outfit', sans-serif">1. INPUT</text>
-                    <text x="50" y="125" text-anchor="middle" fill="#64748b" font-size="9" font-family="'Outfit', sans-serif">Manual/CSV/PDF</text>
-                    
-                    <!-- Step 2 Node -->
-                    <rect x="150" y="70" width="80" height="80" rx="14" fill="#090D16" stroke="rgba(255,255,255,0.06)" stroke-width="1.5"/>
-                    <text x="190" y="100" text-anchor="middle" fill="#f8fafc" font-size="11" font-weight="700" font-family="'Outfit', sans-serif">2. TRANSLATE</text>
-                    <text x="190" y="118" text-anchor="middle" fill="#64748b" font-size="9" font-family="'Outfit', sans-serif">Auto Translation</text>
-                    <text x="190" y="132" text-anchor="middle" fill="#64748b" font-size="9" font-family="'Outfit', sans-serif">& Cleaning</text>
-                    
-                    <!-- Step 3 Node -->
-                    <rect x="290" y="70" width="80" height="80" rx="14" fill="#090D16" stroke="rgba(255,255,255,0.06)" stroke-width="1.5"/>
-                    <text x="330" y="98" text-anchor="middle" fill="#f8fafc" font-size="11" font-weight="700" font-family="'Outfit', sans-serif">3. VECTORIZE</text>
-                    <text x="330" y="116" text-anchor="middle" fill="#818cf8" font-size="9" font-weight="600" font-family="'Outfit', sans-serif">S-BERT Model</text>
-                    <text x="330" y="130" text-anchor="middle" fill="#64748b" font-size="9" font-family="'Outfit', sans-serif">384d Space</text>
-                    
-                    <!-- Step 4 Node -->
-                    <rect x="430" y="70" width="140" height="80" rx="14" fill="rgba(99, 102, 241, 0.08)" stroke="#6366f1" stroke-width="1.5"/>
-                    <text x="500" y="100" text-anchor="middle" fill="#f8fafc" font-size="11" font-weight="700" font-family="'Outfit', sans-serif">4. ANALYTICS</text>
-                    <text x="500" y="118" text-anchor="middle" fill="#34d399" font-size="9" font-weight="600" font-family="'Outfit', sans-serif">Cosine Matrix</text>
-                    <text x="500" y="132" text-anchor="middle" fill="#64748b" font-size="9" font-family="'Outfit', sans-serif">Network Topology</text>
+                <svg viewBox="0 0 580 180" width="100%" height="auto" style="display: block;">
+                    <path d="M 105 90 L 145 90" stroke="#CBD5E1" stroke-width="2" fill="none"/>
+                    <path d="M 245 90 L 285 90" stroke="#CBD5E1" stroke-width="2" fill="none"/>
+                    <path d="M 385 90 L 425 90" stroke="#CBD5E1" stroke-width="2" fill="none"/>
+
+                    <rect x="10" y="50" width="95" height="80" rx="10" fill="#FFFFFF" stroke="#E5E9F0" stroke-width="1.5"/>
+                    <text x="57" y="84" text-anchor="middle" fill="#172033" font-size="11" font-weight="600" font-family="Inter, sans-serif">1. Ingest</text>
+                    <text x="57" y="104" text-anchor="middle" fill="#64748B" font-size="9" font-family="Inter, sans-serif">Manual / CSV / PDF</text>
+
+                    <rect x="145" y="50" width="100" height="80" rx="10" fill="#FFFFFF" stroke="#E5E9F0" stroke-width="1.5"/>
+                    <text x="195" y="84" text-anchor="middle" fill="#172033" font-size="11" font-weight="600" font-family="Inter, sans-serif">2. Embed</text>
+                    <text x="195" y="104" text-anchor="middle" fill="#64748B" font-size="9" font-family="Inter, sans-serif">MiniLM 384d Space</text>
+
+                    <rect x="285" y="50" width="100" height="80" rx="10" fill="#FFFFFF" stroke="#E5E9F0" stroke-width="1.5"/>
+                    <text x="335" y="84" text-anchor="middle" fill="#315EAA" font-size="11" font-weight="600" font-family="Inter, sans-serif">3. Hybrid Check</text>
+                    <text x="335" y="104" text-anchor="middle" fill="#64748B" font-size="9" font-family="Inter, sans-serif">Entities &amp; Conflicts</text>
+
+                    <rect x="425" y="50" width="145" height="80" rx="10" fill="#F3F6FC" stroke="#315EAA" stroke-width="1.5"/>
+                    <text x="497" y="84" text-anchor="middle" fill="#172033" font-size="11" font-weight="600" font-family="Inter, sans-serif">4. Triage Output</text>
+                    <text x="497" y="104" text-anchor="middle" fill="#16845B" font-size="9" font-weight="600" font-family="Inter, sans-serif">Clusters · Graph · Review</text>
                 </svg>
             </div>
-            <div style="background: rgba(99, 102, 241, 0.05); border: 1px solid rgba(99, 102, 241, 0.2); border-radius: 12px; padding: 1rem; margin-top: 1.5rem;">
-                <p style="color: #818CF8; font-size: 0.85rem; font-weight: 600; margin: 0 0 4px 0;">💡 Quick Start Tip:</p>
-                <p style="color: #94A3B8; font-size: 0.8rem; margin: 0; line-height: 1.4;">
-                    Click the primary <strong>⚡ Execute AI Analysis</strong> button in the sidebar right now to process our default multilingual records and see the dashboard populate dynamically!
+            <div style="background: #F3F6FC; border: 1px solid #D5E0F2; border-radius: 8px; padding: 0.9rem 1rem; margin-top: 1.15rem;">
+                <p style="color: #315EAA; font-size: 0.84rem; font-weight: 600; margin: 0 0 3px 0;">Getting Started</p>
+                <p style="color: #475569; font-size: 0.82rem; margin: 0; line-height: 1.45;">
+                    Click <strong>Run Duplicate Analysis</strong> in the sidebar to inspect the sample records across clusters, graph topology, and pair diagnostics.
                 </p>
             </div>
         </div>
         """)
-        
+
     with welcome_cols[1]:
         render_html("""
         <div class="welcome-section">
-            <h3 class="welcome-heading">⚙️ Platform Core Capabilities</h3>
-            
+            <h3 class="welcome-heading">Core Capabilities</h3>
+
             <div class="welcome-feature-card">
-                <div class="feature-icon">🌐</div>
+                <div class="feature-icon">ML</div>
                 <div class="feature-text">
-                    <h4>Multilingual Support & Translation</h4>
-                    <p>Optionally translates non-English text via external Google Translate (opt-in consent required; do not submit confidential data) before computing similarity vectors.</p>
+                    <h4>Native Multilingual Semantics</h4>
+                    <p>Evaluates English, Hindi, Marathi, and mixed text directly in local embedding space with optional opt-in translation.</p>
                 </div>
             </div>
-            
+
             <div class="welcome-feature-card">
-                <div class="feature-icon">🧠</div>
+                <div class="feature-icon">CG</div>
                 <div class="feature-text">
-                    <h4>Contextual Neural Embeddings</h4>
-                    <p>Uses Sentence-BERT (MiniLM) models to match documents by concepts rather than superficial word overlap.</p>
+                    <h4>Conflict &amp; Entity Protection</h4>
+                    <p>Flags conflicting numbers, dates, negations, event order reversals, and distinct entity names before grouping.</p>
                 </div>
             </div>
-            
+
             <div class="welcome-feature-card">
-                <div class="feature-icon">🕸️</div>
+                <div class="feature-icon">HR</div>
                 <div class="feature-text">
-                    <h4>Topology Cluster Visualizer</h4>
-                    <p>Converts similarity matrices into custom interactive Network Graphs with physics engines and zoom levels.</p>
+                    <h4>Candidate Human Review Queue</h4>
+                    <p>Separates borderline paraphrases from confirmed duplicates with explicit reasons and zero auto-grouping.</p>
                 </div>
             </div>
-            
+
             <div class="welcome-feature-card">
-                <div class="feature-icon">📋</div>
+                <div class="feature-icon">NG</div>
                 <div class="feature-text">
-                    <h4>Diagnostic Match Metrics</h4>
-                    <p>Computes word overlaps, critical duplicates, and full cosine matrices for deep tabular inspection.</p>
+                    <h4>Scalable Network &amp; Matrix Views</h4>
+                    <p>Visualizes high-priority clusters with responsive node/edge caps while computing KPIs over the full dataset.</p>
                 </div>
             </div>
         </div>

@@ -134,6 +134,28 @@ class TestCardRenderingSafety(unittest.TestCase):
         self.assertIn("El clima está muy soleado hoy.", rendered)
         self.assertIn("None (Pure Semantic Match)", rendered)
 
+    def test_match_card_escapes_review_reason_text(self):
+        rendered = clean_html_for_markdown(
+            build_match_card_html(
+                match_number=1,
+                badge_style="badge-review",
+                level_text="CANDIDATE REVIEW",
+                score=0.68,
+                record_a="Server migration finished.",
+                record_b="Database rollout completed.",
+                common_terms="None",
+                human_review_recommended=True,
+                card_prefix="Candidate Review",
+                review_reason_text='<script>alert(1)</script> borderline semantic & lexical corroboration',
+            )
+        )
+        self.assertNotIn("<script>", rendered)
+        self.assertIn(
+            "Recommended (&lt;script&gt;alert(1)&lt;/script&gt; borderline semantic &amp; lexical corroboration)",
+            rendered,
+        )
+        self.assertIn("Human Review:", rendered)
+
 
 class TestPyVisGraphSafety(unittest.TestCase):
     """Verify PyVis node labels stay plain for canvas and tooltips are escaped."""
