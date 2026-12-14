@@ -219,24 +219,32 @@ _GENERIC_TITLE_WORDS = frozenset({
 
 _EXPLICIT_NEGATIONS = frozenset({
     "not", "no", "never", "without", "neither", "nor", "cannot", "can't",
-    "won't", "don't", "doesn't", "didn't", "isn't", "aren't", "none",
+    "won't", "don't", "doesn't", "didn't", "isn't", "aren't", "wasn't",
+    "weren't", "hasn't", "haven't", "hadn't", "shouldn't", "couldn't",
+    "wouldn't", "mustn't", "needn't", "shan't", "mightn't", "none",
     "नहीं", "बिना", "रहित", "मना",
     "नाही", "नसणे", "नसलेल्या", "शिवाय", "विना", "कोणतीही",
+})
+
+_PRIVATIVE_NEGATIONS = frozenset({
+    "without", "बिना", "रहित", "शिवाय", "विना",
 })
 
 _IMPLICIT_NEGATIVE_STATES = frozenset({
     "closed", "unavailable", "offline", "prohibited", "forbidden",
     "blocked", "clear", "cancelled", "canceled", "discontinued",
-    "waived", "exempt", "free", "बंद", "माफ़", "रद्द", "निःशुल्क",
-    "मोफत", "अनुपलब्ध", "प्रतिबंधित", "वर्जित",
+    "waived", "exempt", "free", "failed", "failure", "unable",
+    "बंद", "माफ़", "रद्द", "निःशुल्क", "विफल", "विफलता", "असफल",
+    "मोफत", "अनुपलब्ध", "प्रतिबंधित", "वर्जित", "मनाई",
 })
 
 _ANTONYM_PAIRS = (
     ({"cancel", "cancelled", "canceled"}, {"renew", "renewed"}),
     ({"grant", "granted", "allow", "allowed", "permit", "permitted"}, {"revoke", "revoked", "deny", "denied", "prohibit", "prohibited", "forbid", "forbidden"}),
     ({"pass", "passed"}, {"fail", "failed"}),
+    ({"succeed", "succeeded", "success"}, {"fail", "failed", "failure"}),
     ({"waive", "waived", "free"}, {"charge", "charged"}),
-    ({"rise", "rises", "rose", "above", "increase", "increased"}, {"drop", "drops", "dropped", "below", "decrease", "decreased"}),
+    ({"rise", "rises", "rose", "above", "increase", "increases", "increased"}, {"drop", "drops", "dropped", "below", "decrease", "decreases", "decreased", "reduce", "reduces", "reduced"}),
     ({"receive", "received", "inbound"}, {"ship", "shipped", "outbound", "dispatch", "dispatched"}),
     ({"require", "requires", "required", "mandatory"}, {"optional", "without"}),
     ({"enable", "enabled"}, {"disable", "disabled"}),
@@ -244,6 +252,8 @@ _ANTONYM_PAIRS = (
     ({"accept", "accepted", "approve", "approved"}, {"reject", "rejected", "decline", "declined"}),
     ({"valid", "active"}, {"invalid", "expired"}),
     ({"माफ़"}, {"अनिवार्य"}),
+    ({"अनिवार्य", "आवश्यक", "बंधनकारक"}, {"वैकल्पिक", "ऐच्छिक"}),
+    ({"परवानगी", "अनुमति"}, {"मनाई", "प्रतिबंधित", "वर्जित", "मना"}),
     ({"रद्द", "नामंजूर", "अस्वीकृत"}, {"होणार", "आयोजित", "सुरू", "चालू", "मंज़ूर", "मंजूर"}),
     ({"न्यूनतम"}, {"कोणतीही"}),
 )
@@ -501,12 +511,12 @@ def _extract_numeric_quantities(text, excluded_spans):
     )
     num_word_alt = "|".join(re.escape(k) for k in all_word_keys)
     unit_scales = (
-        (r"minutes?|mins?|min|मिनट|मिनिटे", "time_min", 1.0),
-        (r"hours?|hrs?|hr|घंटा|घंटे|तास", "time_min", 60.0),
-        (r"days?|दिनों|दिन|दिवस", "time_min", 1440.0),
-        (r"weeks?|सप्ताह|हफ्ते|आठवडा|आठवडे", "time_min", 10080.0),
-        (r"months?|महीना|महीने|महिना|महिन्यांचा", "months", 1.0),
-        (r"years?|yrs?|साल|वर्ष", "months", 12.0),
+        (r"minutes?|mins?|min|मिनटों?|मिनिटां(?:चा|ची|चे|च्या|त|नी)?|मिनिटे", "time_min", 1.0),
+        (r"hours?|hrs?|hr|घंटों?|घंटा|घंटे|तासां(?:चा|ची|चे|च्या|त|नी)?|तास", "time_min", 60.0),
+        (r"days?|दिनों|दिन|दिवसां(?:चा|ची|चे|च्या|त|नी)?|दिवस", "time_min", 1440.0),
+        (r"weeks?|सप्ताह|हफ्तों?|हफ्ते|आठवड्यां?(?:चा|ची|चे|च्या|त|नी)?|आठवडा|आठवडे", "time_min", 10080.0),
+        (r"months?|महीनों?|महीना|महीने|महिन्यां(?:चा|ची|चे|च्या|त|नी)?|महिना", "months", 1.0),
+        (r"years?|yrs?|सालों?|साल|वर्षों?|वर्षां(?:चा|ची|चे|च्या|त|नी)?|वर्ष", "months", 12.0),
         (r"kilograms?|kgs?|kg|किलोग्राम|किलो", "weight_g", 1000.0),
         (r"grams?|g|ग्राम", "weight_g", 1.0),
         (r"kilometers?|kilometres?|kms?|km|किलोमीटर", "length_m", 1000.0),
@@ -602,7 +612,7 @@ def _extract_entities(text):
 
 def _polarity_profile(text):
     """Extract explicit/implicit negation presence and tokens cleanly across scripts."""
-    lower = text.lower()
+    lower = text.lower().replace("\u2019", "'").replace("\u2018", "'")
     # "no later than" / "no more than" / "no less than" express bounds, not sentence negation
     normalized_for_neg = re.sub(
         r"\b(?:no|not)\s+(?:later|more|less)\s+than\b",
@@ -619,11 +629,12 @@ def _polarity_profile(text):
     explicit_neg = sum(1 for tok in tokens if tok in _EXPLICIT_NEGATIONS)
     if "कोणतीही" in token_set and "नाही" in token_set:
         explicit_neg = max(1, explicit_neg - 1)
+    privative_neg = sum(1 for tok in tokens if tok in _PRIVATIVE_NEGATIONS)
     implicit_neg = sum(1 for tok in tokens if tok in _IMPLICIT_NEGATIVE_STATES)
     if re.search(r"\bzero\s+(?:extra\s+)?(?:charge|fee|cost|penalty)\b", lower):
         implicit_neg += 1
 
-    return token_set, explicit_neg, implicit_neg
+    return token_set, explicit_neg, implicit_neg, privative_neg
 
 
 @dataclass(frozen=True)
@@ -641,6 +652,7 @@ class RecordFeatures:
     polarity_tokens: frozenset[str]
     explicit_neg: int
     implicit_neg: int
+    privative_neg: int = 0
 
 
 _SCORE_OVERSHOOT_TOLERANCE = 1e-5
@@ -672,7 +684,7 @@ def extract_record_features(text):
     dates, weekdays, date_spans = _extract_dates(text)
     nums = _extract_numeric_quantities(text, id_spans + date_spans)
     locs, orgs = _extract_entities(text)
-    pol_tokens, exp_neg, imp_neg = _polarity_profile(text)
+    pol_tokens, exp_neg, imp_neg, priv_neg = _polarity_profile(text)
     return RecordFeatures(
         text=text,
         cleaned=clean_text(text),
@@ -685,13 +697,14 @@ def extract_record_features(text):
         polarity_tokens=frozenset(pol_tokens),
         explicit_neg=exp_neg,
         implicit_neg=imp_neg,
+        privative_neg=priv_neg,
     )
 
 
 def _detect_polarity_difference_from_profiles(prof_a, prof_b):
     """Detect antonym reversals or asymmetric negation between two polarity profiles."""
-    toks_a, exp_a, imp_a = prof_a
-    toks_b, exp_b, imp_b = prof_b
+    toks_a, exp_a, imp_a, priv_a = prof_a
+    toks_b, exp_b, imp_b, priv_b = prof_b
 
     for side_a_words, side_b_words in _ANTONYM_PAIRS:
         hit_a1 = toks_a & side_a_words
@@ -713,6 +726,18 @@ def _detect_polarity_difference_from_profiles(prof_a, prof_b):
                 "explicit_negation_asymmetry",
             )
 
+    if priv_a > 0 and priv_b > 0:
+        clause_a = max(0, exp_a - priv_a)
+        clause_b = max(0, exp_b - priv_b)
+        if (clause_a > 0 and clause_b == 0 and imp_b == 0) or (
+            clause_b > 0 and clause_a == 0 and imp_a == 0
+        ):
+            return (
+                "negated" if clause_a > 0 else "affirmative",
+                "negated" if clause_b > 0 else "affirmative",
+                "explicit_negation_asymmetry",
+            )
+
     return None
 
 
@@ -726,8 +751,8 @@ def _detect_polarity_difference(text_a, text_b):
 
 def _has_polarity_conflict_from_profiles(prof_a, prof_b):
     """Fast boolean check matching _detect_polarity_difference_from_profiles without sorting."""
-    toks_a, exp_a, imp_a = prof_a
-    toks_b, exp_b, imp_b = prof_b
+    toks_a, exp_a, imp_a, priv_a = prof_a
+    toks_b, exp_b, imp_b, priv_b = prof_b
 
     for side_a_words, side_b_words in _ANTONYM_PAIRS:
         if (toks_a & side_a_words) and (toks_b & side_b_words):
@@ -739,6 +764,14 @@ def _has_polarity_conflict_from_profiles(prof_a, prof_b):
     tot_b = exp_b + imp_b
     if (tot_a == 0) != (tot_b == 0):
         if (exp_a > 0 and tot_b == 0) or (exp_b > 0 and tot_a == 0):
+            return True
+
+    if priv_a > 0 and priv_b > 0:
+        clause_a = max(0, exp_a - priv_a)
+        clause_b = max(0, exp_b - priv_b)
+        if (clause_a > 0 and clause_b == 0 and imp_b == 0) or (
+            clause_b > 0 and clause_a == 0 and imp_a == 0
+        ):
             return True
     return False
 
@@ -798,8 +831,8 @@ def compute_feature_adjustment_summary(feat_a, feat_b):
         has_anchors = True
 
     if _has_polarity_conflict_from_profiles(
-        (feat_a.polarity_tokens, feat_a.explicit_neg, feat_a.implicit_neg),
-        (feat_b.polarity_tokens, feat_b.explicit_neg, feat_b.implicit_neg),
+        (feat_a.polarity_tokens, feat_a.explicit_neg, feat_a.implicit_neg, feat_a.privative_neg),
+        (feat_b.polarity_tokens, feat_b.explicit_neg, feat_b.implicit_neg, feat_b.privative_neg),
     ):
         penalty_sum += _PENALTY_BY_TYPE["negation_polarity_difference"]
         has_signals = True
@@ -898,8 +931,8 @@ def compare_record_features(feat_a, feat_b):
         matched_anchors.extend(sorted((feat_a.locations & feat_b.locations) | (feat_a.organizations & feat_b.organizations)))
 
     pol_diff = _detect_polarity_difference_from_profiles(
-        (feat_a.polarity_tokens, feat_a.explicit_neg, feat_a.implicit_neg),
-        (feat_b.polarity_tokens, feat_b.explicit_neg, feat_b.implicit_neg),
+        (feat_a.polarity_tokens, feat_a.explicit_neg, feat_a.implicit_neg, feat_a.privative_neg),
+        (feat_b.polarity_tokens, feat_b.explicit_neg, feat_b.implicit_neg, feat_b.privative_neg),
     )
     if pol_diff is not None:
         det_a, det_b, reason = pol_diff

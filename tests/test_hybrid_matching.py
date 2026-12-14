@@ -416,5 +416,109 @@ class TestHybridValidationAndRunnerIntegration(unittest.TestCase):
         self.assertIn("Semantic-Only vs Hybrid Summary", console)
 
 
+class TestRealWorldValidationWeaknessFixes(unittest.TestCase):
+    """Regression tests for genuine multilingual/hybrid weaknesses found in T-15."""
+
+    def test_inflected_hindi_marathi_time_units_match_canonical_durations(self):
+        cases = [
+            (
+                "मानक प्रतिसाद वेळ चोवीस तास निश्चित केला आहे.",
+                "प्रमाणित उत्तर कालावधी २४ तासांचा ठेवण्यात आला आहे.",
+                0.76,
+            ),
+            (
+                "प्रवास आगाऊ रक्कम पाच दिवस मुदतीत जमा होते.",
+                "प्रवास रक्कम 5 दिवसांत खात्यात जमा केली जाते.",
+                0.80,
+            ),
+            (
+                "प्रक्रिया तीस मिनिटे चालेल.",
+                "प्रक्रिया 30 मिनिटांचा वेळ घेईल.",
+                0.80,
+            ),
+        ]
+        for text_a, text_b, sim in cases:
+            with self.subTest(text_a=text_a):
+                res = analyze_pair(text_a, text_b, semantic_score=sim)
+                self.assertEqual(res.detected_signals, ())
+                self.assertGreaterEqual(res.hybrid_score, sim)
+
+    def test_contracted_negations_and_curly_apostrophes_detected(self):
+        for neg_word in ("shouldn't", "shouldn\u2019t", "mustn't", "couldn't"):
+            with self.subTest(neg_word=neg_word):
+                res = analyze_pair(
+                    "Temporary staff should retain write access.",
+                    f"Temporary staff {neg_word} retain write access.",
+                    semantic_score=0.88,
+                )
+                self.assertLess(res.hybrid_score, 0.75)
+                self.assertIn(
+                    "negation_polarity_difference",
+                    [s.signal_type for s in res.detected_signals],
+                )
+
+    def test_symmetric_antonyms_and_implicit_failure_parity(self):
+        antonym_cases = [
+            ("Password reset succeeded", "Password reset failed", 0.91),
+            (
+                "Exporting logs increases storage usage.",
+                "Deleting logs reduces storage usage.",
+                0.91,
+            ),
+            (
+                "सम्मेलन में उपस्थिति अनिवार्य है।",
+                "सम्मेलन में उपस्थिति वैकल्पिक है।",
+                0.78,
+            ),
+            (
+                "जुने पासवर्ड वापरण्याची परवानगी आहे.",
+                "जुने पासवर्ड वापरण्यास मनाई आहे.",
+                0.95,
+            ),
+        ]
+        for text_a, text_b, sim in antonym_cases:
+            with self.subTest(text_a=text_a):
+                res = analyze_pair(text_a, text_b, semantic_score=sim)
+                self.assertLess(res.hybrid_score, 0.75)
+                self.assertIn(
+                    "negation_polarity_difference",
+                    [s.signal_type for s in res.detected_signals],
+                )
+
+        # Affirmative-vs-negated should NOT falsely trigger when both express failure
+        safe_failure_paraphrase = analyze_pair(
+            "ऐप में रसीद अपलोड नहीं हो पाई।",
+            "ऐप पर बिल जमा करने में विफलता हुई।",
+            semantic_score=0.78,
+        )
+        self.assertEqual(safe_failure_paraphrase.detected_signals, ())
+
+    def test_shared_privative_clause_negation_flip_without_hurting_repeated_not(self):
+        flipped = analyze_pair(
+            "बिना प्रबंधक की अनुमति के कर्मचारी भुगतान जारी कर सकते हैं।",
+            "बिना प्रबंधक की अनुमति के कर्मचारी भुगतान जारी नहीं कर सकते हैं।",
+            semantic_score=0.81,
+        )
+        self.assertLess(flipped.hybrid_score, 0.75)
+        self.assertIn(
+            "negation_polarity_difference",
+            [s.signal_type for s in flipped.detected_signals],
+        )
+
+        repeated_not = analyze_pair(
+            "Do not share API keys or passwords publicly.",
+            "Do not share API keys and do not share passwords publicly.",
+            semantic_score=0.90,
+        )
+        self.assertEqual(repeated_not.detected_signals, ())
+        self.assertGreaterEqual(repeated_not.hybrid_score, 0.90)
+
+    def test_realistic_validation_dataset_loads_cleanly(self):
+        val_path = REPO_ROOT / "eval" / "realistic_validation_pairs.json"
+        ds = run_evaluation.load_benchmark_dataset(val_path)
+        self.assertEqual(ds["dataset_name"], "dupdetector_realistic_validation_v1")
+        self.assertEqual(len(ds["pairs"]), 76)
+
+
 if __name__ == "__main__":
     unittest.main()
