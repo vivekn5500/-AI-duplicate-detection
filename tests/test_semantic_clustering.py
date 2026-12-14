@@ -146,15 +146,15 @@ class TestConnectedComponentClustering(unittest.TestCase):
             }
             self.assertEqual(actual_label_sets, expected_label_sets)
 
-    def test_preserves_strict_greater_than_operator_until_t12f_d(self):
+    def test_inclusive_greater_or_equal_threshold_boundary(self):
         sim_matrix = np.array(
             [
                 [1.0, 0.75],
                 [0.75, 1.0],
             ]
         )
-        self.assertEqual(compute_connected_clusters(sim_matrix, threshold=0.75), [])
-        self.assertEqual(compute_connected_clusters(sim_matrix, threshold=0.74), [[0, 1]])
+        self.assertEqual(compute_connected_clusters(sim_matrix, threshold=0.75), [[0, 1]])
+        self.assertEqual(compute_connected_clusters(sim_matrix, threshold=0.76), [])
 
     def test_empty_and_none_matrices_rejected(self):
         for bad_matrix in (None, [], [[]], np.empty((0, 0))):

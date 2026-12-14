@@ -15,23 +15,38 @@ from upload_utils import MAX_RECORDS, UploadValidationError, validate_record_lim
 
 
 SCORE_OVERSHOOT_TOLERANCE = 1e-5
+SEVERITY_CRITICAL_MIN = 0.90
+SEVERITY_MODERATE_MIN = 0.80
 
 
 class PipelineExecutionError(RuntimeError):
     """Raised when embedding, similarity, or alignment validation fails."""
 
 
-def compute_connected_clusters(
-    similarity_matrix,
-    threshold,
-    record_count=None,
-    include_singletons=False,
-):
-    """Group record indices into deterministic connected components above threshold.
+def classify_match_severity(score, is_exact_duplicate=False):
+    """Classify match strength using fixed bands independent of threshold.
 
-    Uses the same upper-triangle qualifying rule (`score > threshold`) as graph
-    construction so Tab 1 clusters stay aligned with Tab 2 graph topology.
+    - EXACT DUPLICATE: identical original record text
+    - CRITICAL: score >= 0.90
+    - MODERATE: 0.80 <= score < 0.90
+    - LOW: score < 0.80
     """
+    if is_exact_duplicate:
+        return "badge-high", "EXACT DUPLICATE"
+    if isinstance(score, bool) or not isinstance(score, numbers.Real):
+        raise PipelineExecutionError("Similarity score must be a finite numeric value.")
+    score_val = float(score)
+    if not math.isfinite(score_val):
+        raise PipelineExecutionError("Similarity score must be a finite numeric value.")
+    if score_val >= SEVERITY_CRITICAL_MIN:
+        return "badge-high", "CRITICAL"
+    if score_val >= SEVERITY_MODERATE_MIN:
+        return "badge-medium", "MODERATE"
+    return "badge-low", "LOW"
+
+
+def _validate_threshold_and_matrix(similarity_matrix, threshold, record_count=None):
+    """Validate threshold in [-1.0, 1.0] and square finite 2D similarity matrix."""
     if isinstance(threshold, bool) or not isinstance(threshold, numbers.Real):
         raise PipelineExecutionError(
             "Similarity threshold must be a finite numeric value within [-1.0, 1.0]."
@@ -86,12 +101,48 @@ def compute_connected_clusters(
                 f"Similarity matrix shape {sim_array.shape} does not match record_count ({record_count_int}, {record_count_int})."
             )
 
+    return sim_array, threshold_val, n
+
+
+def extract_threshold_pairs(similarity_matrix, threshold, record_count=None):
+    """Return sorted upper-triangle (i, j, score) pairs where score >= threshold."""
+    sim_array, threshold_val, n = _validate_threshold_and_matrix(
+        similarity_matrix,
+        threshold,
+        record_count=record_count,
+    )
+    pairs = []
+    for i in range(n):
+        for j in range(i + 1, n):
+            score = float(sim_array[i, j])
+            if score >= threshold_val:
+                pairs.append((i, j, score))
+    return pairs
+
+
+def compute_connected_clusters(
+    similarity_matrix,
+    threshold,
+    record_count=None,
+    include_singletons=False,
+):
+    """Group record indices into deterministic connected components at or above threshold.
+
+    Uses the same upper-triangle qualifying rule (`score >= threshold`) as graph
+    construction so Tab 1 clusters stay aligned with Tab 2 graph topology.
+    """
+    sim_array, threshold_val, n = _validate_threshold_and_matrix(
+        similarity_matrix,
+        threshold,
+        record_count=record_count,
+    )
+
     graph = nx.Graph()
     graph.add_nodes_from(range(n))
 
     for i in range(n):
         for j in range(i + 1, n):
-            if float(sim_array[i, j]) > threshold_val:
+            if float(sim_array[i, j]) >= threshold_val:
                 graph.add_edge(i, j)
 
     min_size = 1 if include_singletons else 2
@@ -200,6 +251,51 @@ def _compute_validated_similarity(embeddings, expected_count, similarity_fn):
         return sim_array
 
     return similarity_matrix
+
+
+def _normalize_identical_cleaned_similarity(
+    similarity_matrix,
+    cleaned_data,
+    tolerance=SCORE_OVERSHOOT_TOLERANCE,
+):
+    """Snap identical-cleaned pairs within numerical tolerance of 1.0 to exact 1.0.
+
+    Cosine similarity on float32/float64 self-identical vectors can drift slightly
+    below 1.0 (e.g., 0.9999994). Only pairs with identical `cleaned_data` text
+    whose symmetric entries already fall within [1.0 - tolerance, 1.0] are
+    normalized to 1.0 so threshold 1.00 matches exact duplicates reliably without
+    altering distinct records or ordinary similarity scores.
+    """
+    positions_by_text = {}
+    for idx, text in enumerate(cleaned_data):
+        positions_by_text.setdefault(text, []).append(idx)
+
+    pairs_to_snap = []
+    min_exact = 1.0 - tolerance
+    for indices in positions_by_text.values():
+        if len(indices) < 2:
+            continue
+        for pos_a in range(len(indices)):
+            i = indices[pos_a]
+            for pos_b in range(pos_a + 1, len(indices)):
+                j = indices[pos_b]
+                score_ij = float(similarity_matrix[i][j])
+                score_ji = float(similarity_matrix[j][i])
+                if (
+                    min_exact <= score_ij <= 1.0
+                    and min_exact <= score_ji <= 1.0
+                    and (score_ij < 1.0 or score_ji < 1.0)
+                ):
+                    pairs_to_snap.append((i, j))
+
+    if not pairs_to_snap:
+        return similarity_matrix
+
+    normalized = np.array(similarity_matrix, dtype=float, copy=True)
+    for i, j in pairs_to_snap:
+        normalized[i, j] = 1.0
+        normalized[j, i] = 1.0
+    return normalized
 
 
 def _extract_keywords_safely(cleaned_data, keyword_fn):
@@ -315,6 +411,10 @@ def run_analysis_pipeline(
         embeddings,
         expected_count=len(cleaned_data),
         similarity_fn=similarity_fn,
+    )
+    similarity_matrix = _normalize_identical_cleaned_similarity(
+        similarity_matrix,
+        cleaned_data,
     )
 
     report("🔑 Extracting semantic keywords via YAKE...")

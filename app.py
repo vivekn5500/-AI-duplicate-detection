@@ -17,7 +17,7 @@ from html_utils import (
     clean_html_for_markdown,
 )
 from model_utils import DEFAULT_MODEL_NAME, ModelLoadError, load_sentence_transformer
-from pipeline_utils import run_analysis_pipeline, PipelineExecutionError, validate_records_for_analysis, compute_connected_clusters
+from pipeline_utils import run_analysis_pipeline, PipelineExecutionError, validate_records_for_analysis, compute_connected_clusters, classify_match_severity, extract_threshold_pairs
 from translation_utils import STATUS_SKIPPED_DISABLED, translate_records
 from upload_utils import (
     UploadValidationError,
@@ -786,7 +786,7 @@ def create_graph(data, similarity_matrix, threshold, height=520):
     for i in range(len(data)):
         for j in range(i+1, len(data)):
             score = float(similarity_matrix[i][j])
-            if score > threshold:
+            if score >= threshold:
                 G.add_edge(i, j, weight=float(round(score, 2)), title=f"Cosine Similarity: {score:.2f}")
 
     # Set PyVis configurations aligning to modern dark layout
@@ -1072,14 +1072,12 @@ if st.session_state['similarity_matrix'] is not None:
     total_records = len(original_data)
     total_groups = len(groups)
     
-    total_matches = 0
-    detailed_pairs = []
-    for i in range(len(cleaned_data)):
-        for j in range(i+1, len(cleaned_data)):
-            score = float(similarity_matrix[i][j])
-            if score > threshold:
-                total_matches += 1
-                detailed_pairs.append((i, j, score))
+    detailed_pairs = extract_threshold_pairs(
+        similarity_matrix,
+        threshold,
+        record_count=len(cleaned_data),
+    )
+    total_matches = len(detailed_pairs)
 
     # Compile dynamic metrics cards for the header stats block
     stats_html = f"""
@@ -1152,7 +1150,9 @@ if st.session_state['similarity_matrix'] is not None:
     # TAB 1: DUPLICATE CLUSTERS
     with tab1:
         render_html("<h3 style='color:#F8FAFC; margin-top:1.5rem; font-weight:700;'>Cluster Analysis Groups</h3>")
-        render_html("<p style='color:#94A3B8; font-size:0.95rem; margin-bottom:1.5rem;'>Below are clusters of records sharing semantic similarity levels above the set cutoff parameter.</p>")
+        render_html(
+            f"<p style='color:#94A3B8; font-size:0.95rem; margin-bottom:1.5rem;'>Below are clusters of records sharing semantic similarity at or above the set cutoff parameter (Score &ge; {threshold:.2f}).</p>"
+        )
         
         if not groups:
             st.info("No duplicate groups found with the current similarity cutoff threshold. Try adjusting the parameter slider in the sidebar.")
@@ -1210,7 +1210,9 @@ if st.session_state['similarity_matrix'] is not None:
     # TAB 3: DETAILED MATCHED PAIRS
     with tab3:
         render_html("<h3 style='color:#F8FAFC; margin-top:1.5rem; font-weight:700;'>Diagnostic Match Logs</h3>")
-        render_html("<p style='color:#94A3B8; font-size:0.95rem; margin-bottom:1.5rem;'>A diagnostic log listing overlapping words and similarity strength levels between matched records.</p>")
+        render_html(
+            f"<p style='color:#94A3B8; font-size:0.95rem; margin-bottom:1.5rem;'>Candidate pairs meeting the selected cutoff (Score &ge; {threshold:.2f}). Severity badges reflect fixed similarity-strength bands (EXACT DUPLICATE: identical original text; CRITICAL: &ge; 0.90; MODERATE: 0.80&ndash;0.89; LOW: &lt; 0.80) independent of the cutoff slider.</p>"
+        )
         
         if not detailed_pairs:
             st.info("No connections detected.")
@@ -1222,18 +1224,10 @@ if st.session_state['similarity_matrix'] is not None:
                 common_tokens = sorted(words1.intersection(words2))
                 common_str = ", ".join(common_tokens) if common_tokens else "None (Pure Semantic Match)"
                 
-                if original_data[i] == original_data[j]:
-                    badge_style = "badge-high"
-                    level_text = "EXACT DUPLICATE"
-                elif score >= 0.9:
-                    badge_style = "badge-high"
-                    level_text = "CRITICAL"
-                elif score >= 0.8:
-                    badge_style = "badge-medium"
-                    level_text = "MODERATE"
-                else:
-                    badge_style = "badge-low"
-                    level_text = "LOW"
+                badge_style, level_text = classify_match_severity(
+                    score,
+                    is_exact_duplicate=(original_data[i] == original_data[j]),
+                )
                     
                 render_html(
                     build_match_card_html(
