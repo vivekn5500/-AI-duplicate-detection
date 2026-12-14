@@ -2,6 +2,7 @@
 
 import io
 import sys
+import types
 import unittest
 from pathlib import Path
 from unittest.mock import patch
@@ -20,6 +21,7 @@ from upload_utils import (
     UploadValidationError,
     parse_csv_bytes,
     parse_pdf_bytes,
+    parse_pdf_bytes_with_metadata,
     read_uploaded_file_bytes,
 )
 
@@ -176,6 +178,39 @@ class TestPdfValidation(unittest.TestCase):
             parse_pdf_bytes(pdf_bytes)
         self.assertIn(str(MAX_RECORDS), str(ctx.exception))
 
+    def test_pdf_with_metadata_valid_single_and_multipage(self):
+        pdf_bytes = make_pdf_bytes(["Line A\nLine B", "Line C"])
+        records, page_count = parse_pdf_bytes_with_metadata(pdf_bytes)
+        self.assertEqual(records, ["Line A", "Line B", "Line C"])
+        self.assertEqual(page_count, 2)
+        self.assertEqual(records, parse_pdf_bytes(pdf_bytes))
+
+    def test_pdf_with_metadata_rejects_empty_invalid_and_encrypted(self):
+        for bad_payload in (b"", b"NOT_A_PDF", b"%PDF-1.7\ncorrupt-body"):
+            with self.assertRaises(UploadValidationError):
+                parse_pdf_bytes_with_metadata(bad_payload)
+
+        scanned_empty = make_pdf_bytes(["", "   "])
+        with self.assertRaises(UploadValidationError) as ctx:
+            parse_pdf_bytes_with_metadata(scanned_empty)
+        self.assertIn("scanned", str(ctx.exception).lower())
+
+        encrypted_bytes = make_pdf_bytes(["Protected text"], encrypted=True)
+        with self.assertRaises(UploadValidationError) as ctx:
+            parse_pdf_bytes_with_metadata(encrypted_bytes)
+        self.assertIn("encrypted", str(ctx.exception).lower())
+
+    def test_pdf_with_metadata_enforces_page_limit_boundary(self):
+        at_limit_pdf = make_pdf_bytes([f"Page {i}" for i in range(MAX_PDF_PAGES)])
+        records, page_count = parse_pdf_bytes_with_metadata(at_limit_pdf)
+        self.assertEqual(page_count, MAX_PDF_PAGES)
+        self.assertEqual(len(records), MAX_PDF_PAGES)
+
+        over_limit_pdf = make_pdf_bytes([f"Page {i}" for i in range(MAX_PDF_PAGES + 1)])
+        with self.assertRaises(UploadValidationError) as ctx:
+            parse_pdf_bytes_with_metadata(over_limit_pdf)
+        self.assertIn(str(MAX_PDF_PAGES), str(ctx.exception))
+
 
 class TestAppUploadIntegrationWiring(unittest.TestCase):
     """Verify app.py delegates CSV/PDF parsing to upload_utils safely."""
@@ -185,10 +220,26 @@ class TestAppUploadIntegrationWiring(unittest.TestCase):
         self.assertIn("from upload_utils import", source)
         self.assertIn("parse_csv_bytes", source)
         self.assertIn("parse_pdf_bytes", source)
+        self.assertIn("parse_pdf_bytes_with_metadata", source)
         self.assertIn("read_uploaded_file_bytes", source)
         self.assertIn("except UploadValidationError as exc:", source)
         self.assertNotIn("pd.read_csv(", source)
         self.assertNotIn("fitz.open(", source)
+
+    def test_app_py_recovers_from_stale_cached_upload_utils_module(self):
+        from streamlit.testing.v1 import AppTest
+
+        stale_mod = types.ModuleType("upload_utils")
+        stale_mod.__file__ = str(REPO_ROOT / "upload_utils.py")
+        stale_mod.__spec__ = sys.modules["upload_utils"].__spec__
+
+        with patch.dict(sys.modules, {"upload_utils": stale_mod}):
+            at = AppTest.from_file(str(REPO_ROOT / "app.py"), default_timeout=30)
+            at.run()
+            self.assertEqual(list(at.exception), [])
+            reloaded = sys.modules["upload_utils"]
+            self.assertTrue(hasattr(reloaded, "parse_pdf_bytes_with_metadata"))
+            self.assertTrue(hasattr(reloaded, "parse_pdf_bytes"))
 
 
 if __name__ == "__main__":

@@ -1,4 +1,5 @@
 import html
+import importlib
 import json
 import networkx as nx
 import pandas as pd
@@ -7,6 +8,12 @@ import streamlit.components.v1 as components
 import yake
 from pyvis.network import Network
 from sklearn.metrics.pairwise import cosine_similarity
+
+import upload_utils as _upload_utils_mod
+
+# Refresh upload_utils if a long-lived Streamlit process cached an older version in sys.modules.
+if not hasattr(_upload_utils_mod, "parse_pdf_bytes_with_metadata"):
+    _upload_utils_mod = importlib.reload(_upload_utils_mod)
 
 from export_utils import (
     build_analysis_summary_report,
