@@ -105,6 +105,33 @@ class TestCsvValidation(unittest.TestCase):
         with self.assertRaises(UploadValidationError):
             parse_csv_bytes(b"col1,col2\n,only_col2\n   ,also_col2\n")
 
+    def test_csv_below_at_and_above_10mb_limit(self):
+        # Below 10 MB
+        small_csv = b"record,notes\nAlpha item,note1\nBeta item,note2\n"
+        self.assertEqual(parse_csv_bytes(small_csv), ["Alpha item", "Beta item"])
+
+        # Exactly at 10 MB (10 * 1024 * 1024 bytes)
+        prefix = b"record,notes\nFirst record,extra\nSecond record,"
+        pad_len = MAX_UPLOAD_SIZE_BYTES - len(prefix) - 1
+        exact_10mb_csv = prefix + (b"a" * pad_len) + b"\n"
+        self.assertEqual(len(exact_10mb_csv), MAX_UPLOAD_SIZE_BYTES)
+        self.assertEqual(
+            parse_csv_bytes(exact_10mb_csv),
+            ["First record", "Second record"],
+        )
+
+        # Above 10 MB (10 MB + 1 byte)
+        over_10mb_csv = exact_10mb_csv + b" "
+        self.assertEqual(len(over_10mb_csv), MAX_UPLOAD_SIZE_BYTES + 1)
+        with self.assertRaises(UploadValidationError) as ctx:
+            parse_csv_bytes(over_10mb_csv)
+        self.assertIn("10 MB", str(ctx.exception))
+
+        oversized_file = FakeUploadedFile(b"record\nAlpha\n", reported_size=MAX_UPLOAD_SIZE_BYTES + 1)
+        with self.assertRaises(UploadValidationError) as ctx2:
+            read_uploaded_file_bytes(oversized_file, "CSV")
+        self.assertIn("10 MB", str(ctx2.exception))
+
     def test_zero_column_dataframe_rejected(self):
         with patch("upload_utils.pd.read_csv", return_value=pd.DataFrame()):
             with self.assertRaises(UploadValidationError) as ctx:
@@ -200,6 +227,33 @@ class TestPdfValidation(unittest.TestCase):
             parse_pdf_bytes_with_metadata(encrypted_bytes)
         self.assertIn("encrypted", str(ctx.exception).lower())
 
+    def test_pdf_below_at_and_above_10mb_limit(self):
+        # Below 10 MB
+        small_pdf = make_pdf_bytes(["Line one\nLine two"])
+        recs_small, pages_small = parse_pdf_bytes_with_metadata(small_pdf)
+        self.assertEqual(recs_small, ["Line one", "Line two"])
+        self.assertEqual(pages_small, 1)
+
+        # Exactly at 10 MB (10 * 1024 * 1024 bytes)
+        pad_len = MAX_UPLOAD_SIZE_BYTES - len(small_pdf)
+        exact_10mb_pdf = small_pdf + b"\n%" + (b" " * (pad_len - 2))
+        self.assertEqual(len(exact_10mb_pdf), MAX_UPLOAD_SIZE_BYTES)
+        recs_at, pages_at = parse_pdf_bytes_with_metadata(exact_10mb_pdf)
+        self.assertEqual(recs_at, ["Line one", "Line two"])
+        self.assertEqual(pages_at, 1)
+
+        # Above 10 MB (10 MB + 1 byte)
+        over_10mb_pdf = exact_10mb_pdf + b" "
+        self.assertEqual(len(over_10mb_pdf), MAX_UPLOAD_SIZE_BYTES + 1)
+        with self.assertRaises(UploadValidationError) as ctx:
+            parse_pdf_bytes_with_metadata(over_10mb_pdf)
+        self.assertIn("10 MB", str(ctx.exception))
+
+        oversized_file = FakeUploadedFile(b"%PDF-1.4\n", reported_size=MAX_UPLOAD_SIZE_BYTES + 1)
+        with self.assertRaises(UploadValidationError) as ctx2:
+            read_uploaded_file_bytes(oversized_file, "PDF")
+        self.assertIn("10 MB", str(ctx2.exception))
+
     def test_pdf_with_metadata_enforces_page_limit_boundary(self):
         at_limit_pdf = make_pdf_bytes([f"Page {i}" for i in range(MAX_PDF_PAGES)])
         records, page_count = parse_pdf_bytes_with_metadata(at_limit_pdf)
@@ -227,6 +281,7 @@ class TestAppUploadIntegrationWiring(unittest.TestCase):
         self.assertNotIn("fitz.open(", source)
 
     def test_app_py_recovers_from_stale_cached_upload_utils_module(self):
+        import model_utils  # noqa: F401 - keep torch/model_utils in sys.modules across AppTest runs
         from streamlit.testing.v1 import AppTest
 
         stale_mod = types.ModuleType("upload_utils")
@@ -240,6 +295,42 @@ class TestAppUploadIntegrationWiring(unittest.TestCase):
             reloaded = sys.modules["upload_utils"]
             self.assertTrue(hasattr(reloaded, "parse_pdf_bytes_with_metadata"))
             self.assertTrue(hasattr(reloaded, "parse_pdf_bytes"))
+
+    def test_streamlit_config_and_upload_limits_match_10mb_and_show_limitations(self):
+        import tomllib
+        from streamlit.testing.v1 import AppTest
+
+        config_path = REPO_ROOT / ".streamlit" / "config.toml"
+        config_data = tomllib.loads(config_path.read_text(encoding="utf-8"))
+        expected_mb = MAX_UPLOAD_SIZE_BYTES // (1024 * 1024)
+        self.assertEqual(config_data.get("server", {}).get("maxUploadSize"), expected_mb)
+
+        app_source = (REPO_ROOT / "app.py").read_text(encoding="utf-8")
+        self.assertEqual(app_source.count("max_upload_size=max_mb"), 2)
+
+        # Verify CSV & PDF limitation notes and oversized file friendly error before analysis
+        oversized_csv = FakeUploadedFile(b"col\na\n", reported_size=MAX_UPLOAD_SIZE_BYTES + 1)
+        oversized_csv.name = "too_large.csv"
+        oversized_pdf = FakeUploadedFile(b"%PDF-1.4\n", reported_size=MAX_UPLOAD_SIZE_BYTES + 1)
+        oversized_pdf.name = "too_large.pdf"
+
+        with patch("model_utils.SentenceTransformer", side_effect=AssertionError("Model must not load for oversized upload")):
+            with patch("streamlit.file_uploader", return_value=oversized_csv):
+                at_csv = AppTest.from_file(str(REPO_ROOT / "app.py"), default_timeout=30)
+                at_csv.run()
+                csv_md = "\n".join(m.value for m in at_csv.markdown)
+                self.assertIn("Only the first column is currently analysed", csv_md)
+                self.assertTrue(any("10 MB" in err.value for err in at_csv.error))
+
+            with patch("streamlit.file_uploader", return_value=oversized_pdf):
+                at_pdf = AppTest.from_file(str(REPO_ROOT / "app.py"), default_timeout=30)
+                at_pdf.run()
+                at_pdf.radio[0].set_value("PDF Document")
+                at_pdf.run()
+                pdf_md = "\n".join(m.value for m in at_pdf.markdown)
+                self.assertIn("100 pages", pdf_md)
+                self.assertIn("1,000 extracted lines", pdf_md)
+                self.assertTrue(any("10 MB" in err.value for err in at_pdf.error))
 
 
 if __name__ == "__main__":

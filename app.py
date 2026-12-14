@@ -457,6 +457,16 @@ st.markdown("""
         padding: 2px 9px;
         border-radius: 999px;
     }
+    .csv-limit-note {
+        background: #F8FAFC;
+        border: 1px solid #E2E8F0;
+        border-radius: 9px;
+        padding: 0.55rem 0.85rem;
+        font-size: 0.82rem;
+        color: #475569;
+        line-height: 1.45;
+        margin: 0.3rem 0 0.55rem 0;
+    }
     .pdf-limit-note {
         background: #FFFBEB;
         border: 1px solid #FDE68A;
@@ -1713,8 +1723,16 @@ if active_page == "Find Duplicates":
             file = st.file_uploader(
                 "Upload CSV Spreadsheet",
                 type=["csv"],
+                max_upload_size=max_mb,
                 key="_w_csv_file",
                 label_visibility="collapsed",
+            )
+            render_html(
+                f"""
+                <div class="csv-limit-note">
+                    <strong>CSV format:</strong> Single UTF-8 .csv file up to {max_mb} MB and {MAX_RECORDS:,} rows. Only the first column is currently analysed.
+                </div>
+                """
             )
             if file:
                 current_source_name = getattr(file, "name", "Uploaded CSV")
@@ -1740,15 +1758,12 @@ if active_page == "Find Duplicates":
                     data = []
                     input_validation_error = True
                     st.error(f"Unable to read CSV: {exc}")
-            else:
-                st.caption(
-                    f"Drag and drop or browse a single UTF-8 .csv file (up to {max_mb} MB and {MAX_RECORDS:,} rows; reads first column)."
-                )
 
         elif option == "PDF Document":
             file = st.file_uploader(
                 "Upload Searchable PDF",
                 type=["pdf"],
+                max_upload_size=max_mb,
                 key="_w_pdf_file",
                 label_visibility="collapsed",
             )
