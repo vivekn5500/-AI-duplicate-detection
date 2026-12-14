@@ -17,11 +17,27 @@ def clean_html_for_markdown(html_str):
     return " ".join(cleaned_lines)
 
 
+def format_score_for_display(score, threshold=None, is_subthreshold=False):
+    """Format similarity score, avoiding misleading 2-decimal rounding up to threshold."""
+    score_val = float(score)
+    formatted_2d = f"{score_val:.2f}"
+    if is_subthreshold and threshold is not None:
+        thresh_val = float(threshold)
+        if score_val < thresh_val and formatted_2d >= f"{thresh_val:.2f}":
+            return f"{score_val:.3f}"
+    return formatted_2d
+
+
 def build_cluster_card_html(group_number, items, keywords, item_positions=None):
     """Build a cluster card HTML block with escaped items and keywords."""
     badge_elements = "".join(
         f'<span class="keyword-badge">#{escape_html(kw)}</span>'
         for kw in keywords
+    )
+    keywords_block = (
+        f'<div class="badge-container"><span class="keyword-prefix">Keywords:</span> {badge_elements}</div>'
+        if badge_elements
+        else ""
     )
     group_item_parts = []
     for idx, item in enumerate(items):
@@ -31,23 +47,22 @@ def build_cluster_card_html(group_number, items, keywords, item_positions=None):
             else None
         )
         pos_badge = (
-            f' <span style="font-size:0.78rem; color:#64748B; margin-left:6px;">(Record #{escape_html(pos)})</span>'
+            f'<span class="group-record-pos">(Record #{escape_html(pos)})</span>'
             if pos is not None
             else ""
         )
         group_item_parts.append(
-            f'<div class="group-item">• {escape_html(item)}{pos_badge}</div>'
+            f'<div class="group-item"><span class="group-record-text">• {escape_html(item)}</span>{pos_badge}</div>'
         )
     group_items_html = "".join(group_item_parts)
     return f"""
     <div class="group-card">
         <div class="group-title">
-            <span style="color:#315EAA;">●</span> Group {int(group_number)} <span style="font-size:0.82rem; font-weight:500; color:#64748B; margin-left:8px;">({len(items)} matching items)</span>
+            <span class="group-title-main"><span style="color:#315EAA;">●</span> Group {int(group_number)}</span>
+            <span class="group-count-pill">({len(items)} matching items)</span>
         </div>
         {group_items_html}
-        <div class="badge-container">
-            {badge_elements}
-        </div>
+        {keywords_block}
     </div>
     """
 
@@ -68,6 +83,11 @@ def build_match_card_html(
     human_review_recommended=None,
     card_prefix="Match",
     review_reason_text=None,
+    strength_label=None,
+    review_status_text=None,
+    threshold=None,
+    is_subthreshold=False,
+    side_by_side=False,
 ):
     """Build a match diagnostic card HTML block with escaped records."""
     safe_badge = escape_html(badge_style)
@@ -76,6 +96,16 @@ def build_match_card_html(
     safe_a = escape_html(record_a)
     safe_b = escape_html(record_b)
     safe_common = escape_html(common_terms)
+    score_display = format_score_for_display(score, threshold=threshold, is_subthreshold=is_subthreshold)
+    sem_display = (
+        format_score_for_display(semantic_score, threshold=threshold, is_subthreshold=is_subthreshold)
+        if semantic_score is not None
+        else None
+    )
+    cutoff_note = ""
+    if is_subthreshold and threshold is not None and len(score_display) > 4:
+        cutoff_note = f' <span style="color:#B7791F; font-weight:500;">(&lt; {float(threshold):.2f} cutoff)</span>'
+
     label_a = (
         f'A <span style="font-weight:500; font-size:0.8rem; color:#64748B;">(Record #{escape_html(pos_a)})</span>:'
         if pos_a is not None
@@ -85,6 +115,12 @@ def build_match_card_html(
         f'B <span style="font-weight:500; font-size:0.8rem; color:#64748B;">(Record #{escape_html(pos_b)})</span>:'
         if pos_b is not None
         else "B:"
+    )
+
+    strength_pill = (
+        f'<span class="strength-pill">{escape_html(strength_label)}</span>'
+        if strength_label
+        else ""
     )
 
     hybrid_sections = []
@@ -97,23 +133,38 @@ def build_match_card_html(
 
     if semantic_score is not None:
         review_badge = ""
-        if human_review_recommended is True:
+        if review_status_text:
+            review_badge = f' | <strong style="color:#475569;">Human Review:</strong> <span style="color:#475569;">{escape_html(review_status_text)}</span>'
+        elif human_review_recommended is True:
             review_color = "#C24141" if detected_signals else "#B7791F"
             review_badge = f' | <strong style="color:{review_color};">Human Review:</strong> <span style="color:#172033;">{review_reason}</span>'
         elif human_review_recommended is False:
             review_badge = ' | <strong style="color:#64748B;">Human Review:</strong> <span style="color:#64748B;">Not required</span>'
         hybrid_sections.append(
             f'<div style="margin-top:0.55rem; font-size:0.84rem; color:#64748B;">'
-            f'<strong style="color:#172033;">Hybrid Score:</strong> {float(score):.2f} | '
-            f'<strong style="color:#172033;">Semantic Similarity:</strong> {float(semantic_score):.2f}{review_badge}'
+            f'<strong style="color:#172033;">Hybrid Score:</strong> {score_display}{cutoff_note} | '
+            f'<strong style="color:#172033;">Semantic Similarity:</strong> {sem_display}{review_badge}'
             f'</div>'
         )
     elif human_review_recommended is not None:
-        review_text = review_reason if human_review_recommended else "Not required"
-        review_color = "#B7791F" if human_review_recommended else "#64748B"
+        if review_status_text:
+            review_text = escape_html(review_status_text)
+            review_color = "#475569"
+        else:
+            review_text = review_reason if human_review_recommended else "Not required"
+            review_color = "#B7791F" if human_review_recommended else "#64748B"
         hybrid_sections.append(
             f'<div style="margin-top:0.55rem; font-size:0.84rem; color:#64748B;">'
             f'<strong style="color:#172033;">Human Review:</strong> <span style="color:{review_color};">{review_text}</span>'
+            f'</div>'
+        )
+
+    if review_reason_text and is_subthreshold:
+        hybrid_sections.append(
+            f'<div class="candidate-callout">'
+            f'<strong style="color:#B7791F;">Review Reason:</strong> '
+            f'<span style="color:#172033;">{escape_html(review_reason_text)}</span> '
+            f'<span style="color:#64748B;">&mdash; Excluded from automatic duplicate clusters.</span>'
             f'</div>'
         )
 
@@ -150,16 +201,30 @@ def build_match_card_html(
         )
 
     hybrid_html = "".join(hybrid_sections)
+    if side_by_side:
+        records_block = (
+            f'<div class="match-records-grid">'
+            f'<div class="match-record-pane"><strong style="color:#475569;">{label_a}</strong> {safe_a}</div>'
+            f'<div class="match-record-pane"><strong style="color:#475569;">{label_b}</strong> {safe_b}</div>'
+            f'</div>'
+        )
+    else:
+        records_block = (
+            f'<div style="margin-bottom:0.4rem;"><strong style="color:#475569;">{label_a}</strong> {safe_a}</div>'
+            f'<div><strong style="color:#475569;">{label_b}</strong> {safe_b}</div>'
+        )
 
     return f"""
     <div class="match-card">
         <div class="match-header">
             <span style="font-weight:600; color:#315EAA; font-size:0.95rem;">{safe_prefix} #{int(match_number)}</span>
-            <span class="match-badge {safe_badge}">{safe_level} ({float(score):.2f})</span>
+            <div style="display:flex; align-items:center; flex-wrap:wrap; gap:6px;">
+                {strength_pill}
+                <span class="match-badge {safe_badge}">{safe_level} ({score_display})</span>
+            </div>
         </div>
         <div class="match-text-container">
-            <div style="margin-bottom:0.4rem;"><strong style="color:#475569;">{label_a}</strong> {safe_a}</div>
-            <div><strong style="color:#475569;">{label_b}</strong> {safe_b}</div>
+            {records_block}
             <div style="margin-top:0.75rem; font-size:0.84rem; color:#64748B;">
                 <strong style="color:#475569;">Overlap terms:</strong> <span>{safe_common}</span>
             </div>

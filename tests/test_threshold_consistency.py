@@ -336,9 +336,14 @@ class TestAppThresholdSliderAndUiConsistency(unittest.TestCase):
             self.assertIn("Similar Matches (&ge; 0.75)", md_075)
             self.assertIn("at or above the set cutoff parameter (Score &ge; 0.75)", md_075)
             self.assertIn("Semantic Link (Score &ge; Threshold)", md_075)
-            self.assertIn("EXACT DUPLICATE (1.00)", md_075)
-            # Formatting variant ("Alpha item" vs "alpha item!") must be CRITICAL, not EXACT DUPLICATE
-            self.assertIn("CRITICAL (1.00)", md_075)
+            self.assertIn("CONFIRMED DUPLICATE (1.00)", md_075)
+            self.assertIn("Exact Match", md_075)
+            # Confirmed high-similarity formatting variant ("Alpha item" vs "alpha item!") must use
+            # separate similarity strength instead of a misleading CRITICAL conflict badge.
+            self.assertIn("Strength: High", md_075)
+            self.assertNotIn("CRITICAL (", md_075)
+            # Confirmed match in [0.75, 0.85) must not falsely claim "borderline similarity"
+            self.assertNotIn("Recommended (borderline similarity)", md_075)
 
             # Verify expected KPI match count at each boundary threshold against extract_threshold_pairs
             sim = at.session_state["similarity_matrix"]
@@ -357,16 +362,18 @@ class TestAppThresholdSliderAndUiConsistency(unittest.TestCase):
                     self.assertIn(f'<div class="kpi-value">{len(expected_clusters)}</div>', md)
 
                     if threshold_val == 1.00:
-                        # Only (0,1), (0,2), (1,2) have score 1.00: 1 EXACT DUPLICATE and 2 CRITICAL
+                        # Only (0,1), (0,2), (1,2) have score 1.00: 1 Exact Match and 2 Strength: High
                         self.assertEqual(len(expected_pairs), 3)
                         self.assertEqual(expected_clusters, [[0, 1, 2]])
-                        self.assertEqual(md.count("EXACT DUPLICATE (1.00)"), 1)
-                        self.assertEqual(md.count("CRITICAL (1.00)"), 2)
-                        self.assertNotIn("MODERATE (", md)
-                        self.assertNotIn("LOW (", md)
+                        self.assertEqual(md.count("CONFIRMED DUPLICATE (1.00)"), 3)
+                        self.assertEqual(md.count('<span class="strength-pill">Exact Match</span>'), 1)
+                        self.assertEqual(md.count('<span class="strength-pill">Strength: High</span>'), 2)
+                        self.assertNotIn('<span class="strength-pill">Strength: Moderate</span>', md)
+                        self.assertNotIn('<span class="strength-pill">Strength: Low</span>', md)
                     elif threshold_val == 0.00:
-                        # Orthogonal pairs (score 0.00) must be included and labeled LOW
-                        self.assertIn("LOW (0.00)", md)
+                        # Orthogonal pairs (score 0.00) must be included and tagged Strength: Low
+                        self.assertIn("CONFIRMED DUPLICATE (0.00)", md)
+                        self.assertIn("Strength: Low", md)
 
 
 if __name__ == "__main__":

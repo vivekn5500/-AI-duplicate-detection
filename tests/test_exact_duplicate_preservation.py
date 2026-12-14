@@ -400,8 +400,9 @@ class TestAppExactDuplicateIntegration(unittest.TestCase):
             self.assertIn("• Alpha item", md_all)
             self.assertIn("(Record #2)", md_all)
             self.assertIn("(Record #4)", md_all)
-            # Tab 3 match card identifies exact duplicate with positions
-            self.assertIn("EXACT DUPLICATE (1.00)", md_all)
+            # Tab 3 match card identifies confirmed duplicate + exact match strength cleanly
+            self.assertIn("CONFIRMED DUPLICATE (1.00)", md_all)
+            self.assertIn("Exact Match", md_all)
             # Tab 4 heatmap uses original 1-based positions
             df = at.dataframe[0].value
             self.assertEqual(

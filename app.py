@@ -693,45 +693,87 @@ st.markdown("""
         border: 1px solid #E5E9F0;
         border-left: 4px solid #315EAA;
         border-radius: 10px;
-        padding: 1.15rem 1.35rem;
-        margin-bottom: 0.9rem;
+        padding: 1.05rem 1.25rem;
+        margin-bottom: 0.85rem;
         box-shadow: 0 1px 3px rgba(23, 32, 51, 0.04);
     }
     .group-title {
-        font-size: 1.02rem;
+        font-size: 1rem;
         font-weight: 600;
         color: #172033;
-        margin-bottom: 0.7rem;
+        padding-bottom: 0.55rem;
+        margin-bottom: 0.55rem;
+        border-bottom: 1px solid #F1F5F9;
         display: flex;
+        justify-content: space-between;
         align-items: center;
+        flex-wrap: wrap;
         gap: 0.5rem;
+    }
+    .group-title-main {
+        display: inline-flex;
+        align-items: center;
+        gap: 0.45rem;
+    }
+    .group-count-pill {
+        font-size: 0.75rem;
+        font-weight: 600;
+        color: #315EAA;
+        background: #EEF2FA;
+        border: 1px solid #D5E0F2;
+        padding: 2px 9px;
+        border-radius: 6px;
     }
     .group-item {
         font-size: 0.9rem;
         color: #172033;
-        padding: 0.5rem 0;
-        border-bottom: 1px solid #E5E9F0;
-        line-height: 1.5;
+        padding: 0.52rem 0;
+        border-bottom: 1px solid #F1F5F9;
+        line-height: 1.55;
+        display: flex;
+        justify-content: space-between;
+        align-items: baseline;
+        gap: 0.75rem;
+        flex-wrap: wrap;
     }
     .group-item:last-of-type {
         border-bottom: none;
     }
+    .group-record-text {
+        flex: 1 1 300px;
+    }
+    .group-record-pos {
+        font-size: 0.76rem;
+        color: #64748B;
+        font-weight: 500;
+        white-space: nowrap;
+    }
 
-    /* Keyword Badges */
+    /* Keyword Badges (Visually Secondary) */
     .badge-container {
-        margin-top: 0.75rem;
+        margin-top: 0.65rem;
+        padding-top: 0.5rem;
+        border-top: 1px dashed #E5E9F0;
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 0.35rem;
+    }
+    .keyword-prefix {
+        font-size: 0.72rem;
+        font-weight: 600;
+        color: #64748B;
+        margin-right: 0.2rem;
     }
     .keyword-badge {
         display: inline-block;
-        background: #F1F5F9;
-        color: #315EAA;
+        background: #F8FAFC;
+        color: #64748B;
         border: 1px solid #E5E9F0;
-        padding: 0.2rem 0.6rem;
+        padding: 0.16rem 0.55rem;
         border-radius: 6px;
-        font-size: 0.75rem;
+        font-size: 0.72rem;
         font-weight: 500;
-        margin-right: 0.35rem;
-        margin-bottom: 0.35rem;
     }
 
     /* Match & Review Cards */
@@ -739,8 +781,8 @@ st.markdown("""
         background: #FFFFFF;
         border: 1px solid #E5E9F0;
         border-radius: 10px;
-        padding: 1.1rem 1.3rem;
-        margin-bottom: 0.9rem;
+        padding: 1.05rem 1.25rem;
+        margin-bottom: 0.85rem;
         box-shadow: 0 1px 3px rgba(23, 32, 51, 0.04);
     }
     .match-header {
@@ -750,13 +792,51 @@ st.markdown("""
         flex-wrap: wrap;
         gap: 8px;
         margin-bottom: 0.75rem;
-        padding-bottom: 0.6rem;
+        padding-bottom: 0.55rem;
         border-bottom: 1px solid #F1F5F9;
     }
     .match-text-container {
         font-size: 0.9rem;
         color: #172033;
         line-height: 1.55;
+    }
+    .match-records-grid {
+        display: grid;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 0.7rem;
+    }
+    .match-record-pane {
+        background: #F8FAFC;
+        border: 1px solid #E5E9F0;
+        border-radius: 8px;
+        padding: 0.6rem 0.78rem;
+        font-size: 0.88rem;
+        line-height: 1.5;
+        color: #172033;
+    }
+    @media (max-width: 860px) {
+        .match-records-grid {
+            grid-template-columns: 1fr;
+        }
+    }
+    .strength-pill {
+        font-size: 0.72rem;
+        font-weight: 600;
+        color: #475569;
+        background: #F1F5F9;
+        border: 1px solid #E5E9F0;
+        padding: 3px 8px;
+        border-radius: 6px;
+    }
+    .candidate-callout {
+        margin-top: 0.55rem;
+        background: #FEF7EC;
+        border: 1px solid #F3D9B1;
+        border-left: 3px solid #B7791F;
+        border-radius: 6px;
+        padding: 0.45rem 0.72rem;
+        font-size: 0.82rem;
+        line-height: 1.45;
     }
     .match-badge {
         font-size: 0.72rem;
@@ -815,7 +895,7 @@ st.markdown("""
         width: 10px;
         height: 10px;
         border-radius: 50%;
-        background: #FFFFFF;
+        background: #EEF2FA;
         border: 2px solid #315EAA;
         display: inline-block;
     }
@@ -883,19 +963,18 @@ def create_graph(data, similarity_matrix, threshold, height=520, max_nodes=None,
     G = nx.Graph()
 
     for i in selection.selected_nodes:
-        label_text, safe_title = build_graph_node_attrs(data[i])
-        # Pass the Outfit font and clean styling to elements directly
+        label_text, safe_title = build_graph_node_attrs(data[i], max_label_length=48)
         G.add_node(i, label=label_text, title=safe_title)
 
     for i, j, score in selection.selected_edges:
         G.add_edge(i, j, weight=float(round(score, 2)), title=f"Cosine Similarity: {score:.2f}")
 
-    # Keep dark canvas inside PyVis for high node contrast while updating typography
+    # Light enterprise canvas matching application surface
     net = Network(
         height=f"{height}px",
         width="100%",
-        bgcolor="#070A10",
-        font_color="#E2E8F0",
+        bgcolor="#F7F8FA",
+        font_color="#172033",
         cdn_resources="in_line",
     )
     net.from_nx(G)
@@ -906,30 +985,42 @@ def create_graph(data, similarity_matrix, threshold, height=520, max_nodes=None,
     options = {
         "nodes": {
             "borderWidth": 2,
-            "borderWidthSelected": 4,
+            "borderWidthSelected": 3,
             "color": {
-                "border": "#6366F1",
-                "background": "#090D16",
+                "border": "#315EAA",
+                "background": "#EEF2FA",
                 "highlight": {
-                    "border": "#34D399",
-                    "background": "#059669"
+                    "border": "#16845B",
+                    "background": "#ECFDF5"
+                },
+                "hover": {
+                    "border": "#274D8C",
+                    "background": "#DDE7F7"
                 }
             },
             "font": {
-                "color": "#E2E8F0",
-                "size": 12,
-                "face": "Inter, -apple-system, BlinkMacSystemFont, sans-serif"
+                "color": "#172033",
+                "size": 13,
+                "face": "Inter, -apple-system, BlinkMacSystemFont, sans-serif",
+                "background": "rgba(255, 255, 255, 0.90)",
+                "strokeWidth": 0
             },
             "shape": "dot",
             "size": 18
         },
         "edges": {
+            "width": 1.8,
             "color": {
-                "color": "rgba(99, 102, 241, 0.3)",
-                "highlight": "#34D399",
+                "color": "rgba(49, 94, 170, 0.45)",
+                "highlight": "#16845B",
+                "hover": "#315EAA",
                 "inherit": False
             },
             "smooth": edge_smooth,
+        },
+        "interaction": {
+            "hover": True,
+            "tooltipDelay": 100
         },
         "physics": {
             "enabled": True,
@@ -1229,19 +1320,19 @@ if st.session_state['similarity_matrix'] is not None:
 
     total_reviews = len(blocked_review_pairs) + len(candidate_review_pairs)
 
-    # Compile dynamic metrics cards for the header stats block
+    # Compile analysis context metadata for the header (avoiding repeating KPI counts below)
     stats_html = f"""
     <div class="spec-card" style="border-top: 3px solid #315EAA !important;">
-        <div class="spec-value">{total_records}</div>
-        <div class="spec-label">Records Analyzed</div>
+        <div class="spec-value">{threshold:.2f}</div>
+        <div class="spec-label">Active Cutoff</div>
     </div>
     <div class="spec-card" style="border-top: 3px solid #16845B !important;">
-        <div class="spec-value">{total_matches}</div>
-        <div class="spec-label">Confirmed Pairs</div>
+        <div class="spec-value">MiniLM-L12</div>
+        <div class="spec-label">Embedding Model</div>
     </div>
-    <div class="spec-card" style="border-top: 3px solid #B7791F !important;">
-        <div class="spec-value">{total_reviews}</div>
-        <div class="spec-label">Review Items</div>
+    <div class="spec-card" style="border-top: 3px solid #315EAA !important;">
+        <div class="spec-value">Hybrid + Entity</div>
+        <div class="spec-label">Conflict Guard</div>
     </div>
     """
 
@@ -1254,12 +1345,12 @@ if st.session_state['similarity_matrix'] is not None:
         <div class="kpi-card kpi-card-blue">
             <div class="kpi-value">{total_records}</div>
             <div class="kpi-label">Total Input Nodes</div>
-            <div class="kpi-subtext">Cleaned records evaluated</div>
+            <div class="kpi-subtext">Cleaned records analyzed</div>
         </div>
         <div class="kpi-card kpi-card-amber">
             <div class="kpi-value">{total_matches}</div>
             <div class="kpi-label">Similar Matches (&ge; {threshold:.2f})</div>
-            <div class="kpi-subtext">Auto-confirmed pairs</div>
+            <div class="kpi-subtext">Confirmed duplicate pairs</div>
         </div>
         <div class="kpi-card kpi-card-emerald">
             <div class="kpi-value">{total_groups}</div>
@@ -1345,11 +1436,11 @@ if st.session_state['similarity_matrix'] is not None:
         graph_ctrl_cols = st.columns([1.2, 0.8], gap="medium")
         with graph_ctrl_cols[0]:
             render_html("""
-            <div class="graph-legend-container">
-                <div class="legend-item"><span class="legend-dot"></span> Record Node</div>
-                <div class="legend-item"><span class="legend-line"></span> Semantic Link (Score &ge; Threshold)</div>
-            </div>
-            """)
+        <div class="graph-legend-container">
+            <div class="legend-item"><span class="legend-dot"></span> Record Node (hover for full text)</div>
+            <div class="legend-item"><span class="legend-line"></span> Semantic Link (Score &ge; Threshold)</div>
+        </div>
+        """)
 
         with graph_ctrl_cols[1]:
             expand_graph = st.checkbox("Expand Graph Height", value=False)
@@ -1389,7 +1480,7 @@ if st.session_state['similarity_matrix'] is not None:
     with tab3:
         render_html("<h3 class='section-heading'>Matched Pairs &amp; Human Review Queue</h3>")
         render_html(
-            f"<p class='section-desc'>Review auto-confirmed duplicates (Hybrid Score &ge; {threshold:.2f}) separately from critical-difference alerts and candidate-review recommendations. Severity bands: EXACT DUPLICATE: identical text; CRITICAL: &ge; 0.90; MODERATE: 0.80&ndash;0.89; LOW: &lt; 0.80.</p>"
+            f"<p class='section-desc'>Confirmed Duplicate pairs meet the hybrid cutoff (&ge; {threshold:.2f}) with zero blocking conflicts. Similarity strength bands (Exact Match, High &ge; 0.90, Moderate 0.80&ndash;0.89, Low &lt; 0.80) describe score magnitude separately from conflict alerts.</p>"
         )
         render_html(f"""
         <div class="status-legend-bar">
@@ -1401,6 +1492,12 @@ if st.session_state['similarity_matrix'] is not None:
         
         max_displayed_matches = 100
         max_displayed_alerts = 50
+        _strength_display_map = {
+            "EXACT DUPLICATE": "Exact Match",
+            "CRITICAL": "Strength: High",
+            "MODERATE": "Strength: Moderate",
+            "LOW": "Strength: Low",
+        }
         def _resolve_pair_details(pair_i, pair_j):
             cached = pair_analyses.get((pair_i, pair_j))
             if cached is not None:
@@ -1433,21 +1530,27 @@ if st.session_state['similarity_matrix'] is not None:
                 common_tokens = sorted(words1.intersection(words2))
                 common_str = ", ".join(common_tokens) if common_tokens else "None (Pure Semantic Match)"
                 
-                badge_style, level_text = classify_match_severity(
+                _, raw_band = classify_match_severity(
                     score,
                     is_exact_duplicate=(original_data[i] == original_data[j]),
                 )
+                strength_label = _strength_display_map.get(raw_band, "Strength: Confirmed")
                 analysis = _resolve_pair_details(i, j)
                 sem_score = analysis.get("semantic_score", float(raw_similarity_matrix[i][j]))
                 detected_signals = analysis.get("detected_signals", [])
                 risk_flags = analysis.get("risk_flags", [])
                 human_review = analysis.get("human_review_recommended", False)
+                review_status_text = (
+                    f"Optional spot-check (confirmed >= {threshold:.2f}, below 0.85 high-confidence band)"
+                    if human_review and not detected_signals
+                    else None
+                )
                     
                 render_html(
                     build_match_card_html(
                         match_number=idx + 1,
-                        badge_style=badge_style,
-                        level_text=level_text,
+                        badge_style="badge-high",
+                        level_text="CONFIRMED DUPLICATE",
                         score=score,
                         record_a=original_data[i],
                         record_b=original_data[j],
@@ -1458,6 +1561,8 @@ if st.session_state['similarity_matrix'] is not None:
                         detected_signals=detected_signals,
                         risk_flags=risk_flags,
                         human_review_recommended=human_review,
+                        strength_label=strength_label,
+                        review_status_text=review_status_text,
                     )
                 )
             if len(detailed_pairs) > max_displayed_matches:
@@ -1498,6 +1603,8 @@ if st.session_state['similarity_matrix'] is not None:
                             risk_flags=analysis.get("risk_flags", []),
                             human_review_recommended=True,
                             card_prefix="Review Alert",
+                            strength_label=f"Semantic: {float(item['semantic_score']):.2f}",
+                            side_by_side=True,
                         )
                     )
                 if len(blocked_review_pairs) > max_displayed_alerts:
@@ -1512,7 +1619,7 @@ if st.session_state['similarity_matrix'] is not None:
                 )
                 render_html(
                     f"<p class='section-desc'>"
-                    f"Borderline or cross-lingual pairs below the confirmed match cutoff ({threshold:.2f}) with zero critical differences detected. Surfaced for human review only and excluded from duplicate clusters and KPI totals.</p>"
+                    f"Borderline or cross-lingual pairs strictly below the confirmed match cutoff ({threshold:.2f}) with zero critical differences detected. Surfaced for human verification only and excluded from duplicate clusters and KPI totals.</p>"
                 )
                 for cand_idx, item in enumerate(candidate_review_pairs[:max_displayed_alerts]):
                     i = item["i"]
@@ -1539,6 +1646,10 @@ if st.session_state['similarity_matrix'] is not None:
                             human_review_recommended=True,
                             card_prefix="Candidate Review",
                             review_reason_text=item.get("reason") or None,
+                            strength_label="Not Auto-Grouped",
+                            threshold=threshold,
+                            is_subthreshold=True,
+                            side_by_side=True,
                         )
                     )
                 if len(candidate_review_pairs) > max_displayed_alerts:
@@ -1551,17 +1662,36 @@ if st.session_state['similarity_matrix'] is not None:
         render_html("<h3 class='section-heading'>Raw Cosine Similarity Matrix</h3>")
         render_html("<p class='section-desc'>Pairwise semantic cosine similarity scores computed across all cleaned input records prior to hybrid conflict adjustments.</p>")
 
+        normalized_matrix_texts = [" ".join(text.split()) for text in original_data]
         matrix_labels = [
-            f"Item {record_indices[idx] + 1} ({text[:25]}...)"
-            if len(text) > 25
-            else f"Item {record_indices[idx] + 1} ({text})"
-            for idx, text in enumerate(original_data)
+            f"Item {record_indices[idx] + 1} ({norm_text[:28]}...)"
+            if len(norm_text) > 28
+            else f"Item {record_indices[idx] + 1} ({norm_text})"
+            for idx, norm_text in enumerate(normalized_matrix_texts)
         ]
         df_matrix = pd.DataFrame(raw_similarity_matrix, columns=matrix_labels, index=matrix_labels)
+        matrix_column_config = {
+            col_label: st.column_config.NumberColumn(
+                col_label,
+                format="%.3f",
+                width="small",
+            )
+            for col_label in matrix_labels
+        }
+        matrix_height = min(480, max(220, 42 + 35 * len(original_data)))
 
-        # Display the formatted dataframe
-        st.dataframe(df_matrix, use_container_width=True)
-        st.caption(f"Matrix dimensions: {len(original_data)} x {len(original_data)} records.")
+        # Display formatted numeric columns while preserving exact float values
+        st.dataframe(
+            df_matrix,
+            use_container_width=True,
+            height=matrix_height,
+            column_config=matrix_column_config,
+        )
+        truncated_count = sum(1 for t in normalized_matrix_texts if len(t) > 28)
+        caption_parts = [f"Matrix dimensions: {len(original_data)} x {len(original_data)} records (3-decimal display formatting; full floating-point precision preserved)."]
+        if truncated_count:
+            caption_parts.append(f"{truncated_count} long label(s) abbreviated in headers — see Tabs 1 and 3 for full record text.")
+        st.caption(" ".join(caption_parts))
 
 else:
     # Render enterprise header

@@ -259,7 +259,8 @@ class TestAppHybridIntegrationAndState(unittest.TestCase):
             # Only exact duplicate (0,1) and conflict-free near match (4,5) match at 0.75; (2,3) blocked!
             self.assertIn("Similar Matches (&ge; 0.75)", md)
             self.assertIn('<div class="kpi-value">2</div>', md)
-            self.assertIn("EXACT DUPLICATE (1.00)", md)
+            self.assertIn("CONFIRMED DUPLICATE (1.00)", md)
+            self.assertIn("Exact Match", md)
             self.assertIn("CRITICAL DIFFERENCE", md)
             self.assertIn("numeric_difference", md)
             self.assertIn("Semantic Similarity:</strong> 0.93", md)

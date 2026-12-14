@@ -73,7 +73,9 @@ class TestInMemoryGraphGeneration(unittest.TestCase):
         self.assertIn("neighbourhoodHighlight", graph_html)
         self.assertNotIn('<script src="lib/bindings/utils.js">', graph_html)
         self.assertIn("height: 700px", graph_html)
-        self.assertIn("#070A10", graph_html)
+        # Light enterprise canvas styling matching dashboard background
+        self.assertIn("#F7F8FA", graph_html)
+        self.assertNotIn("#070A10", graph_html)
 
     def test_create_graph_preserves_labels_escaped_tooltips_and_edges(self):
         data = [

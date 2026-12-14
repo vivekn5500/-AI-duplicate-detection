@@ -217,7 +217,7 @@ class TestPipelineAndUiCandidateReviewSeparation(unittest.TestCase):
             md = "\n".join(m.value for m in at.markdown)
             # KPI reflects ONLY confirmed match (1 match, 1 cluster), NOT candidate review
             self.assertIn('<div class="kpi-value">1</div>', md)
-            self.assertIn("EXACT DUPLICATE (1.00)", md)
+            self.assertIn("CONFIRMED DUPLICATE (1.00)", md)
             self.assertIn("Potential Semantic Matches (Candidate Review", md)
             self.assertIn("CANDIDATE REVIEW (0.66)", md)
 

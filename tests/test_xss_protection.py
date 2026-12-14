@@ -156,6 +156,34 @@ class TestCardRenderingSafety(unittest.TestCase):
         )
         self.assertIn("Human Review:", rendered)
 
+    def test_subthreshold_candidate_avoids_rounding_up_to_cutoff_and_escapes_fields(self):
+        rendered = clean_html_for_markdown(
+            build_match_card_html(
+                match_number=1,
+                badge_style="badge-review",
+                level_text="CANDIDATE REVIEW",
+                score=0.746995,
+                record_a="Sunny day out",
+                record_b="Soleado hoy",
+                common_terms="None",
+                semantic_score=0.746995,
+                detected_signals=[],
+                human_review_recommended=True,
+                card_prefix="Candidate Review",
+                review_reason_text="<img src=x> Borderline semantic similarity",
+                strength_label="<script>Not Auto-Grouped</script>",
+                threshold=0.75,
+                is_subthreshold=True,
+                side_by_side=True,
+            )
+        )
+        self.assertIn("CANDIDATE REVIEW (0.747)", rendered)
+        self.assertNotIn("CANDIDATE REVIEW (0.75)", rendered)
+        self.assertIn("0.747", rendered)
+        self.assertIn("&lt; 0.75 cutoff", rendered)
+        self.assertNotIn("<script>", rendered)
+        self.assertNotIn("<img ", rendered)
+
 
 class TestPyVisGraphSafety(unittest.TestCase):
     """Verify PyVis node labels stay plain for canvas and tooltips are escaped."""
