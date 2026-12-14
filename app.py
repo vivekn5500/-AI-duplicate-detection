@@ -924,6 +924,41 @@ st.markdown("""
         color: #991B1B;
         font-weight: 600;
     }
+    .section-status-row {
+        display: flex;
+        flex-wrap: wrap;
+        justify-content: space-between;
+        align-items: center;
+        gap: 0.5rem 1rem;
+        margin-bottom: 0.35rem;
+    }
+    .section-status-chip {
+        font-size: 0.8rem;
+        color: #334155;
+        background: #FFFFFF;
+        border: 1px solid #E5E3DC;
+        border-radius: 999px;
+        padding: 3px 11px;
+    }
+    .readiness-grid {
+        display: grid;
+        grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+        gap: 0.65rem;
+        margin-top: 0.65rem;
+        padding-top: 0.65rem;
+        border-top: 1px solid #E5E3DC;
+    }
+    .readiness-item {
+        font-size: 0.83rem;
+        color: #334155;
+        line-height: 1.45;
+    }
+    .readiness-safe {
+        color: #166534;
+    }
+    .readiness-blocked {
+        color: #991B1B;
+    }
     @media (max-width: 768px) {
         .overview-grid {
             grid-template-columns: repeat(2, 1fr);
@@ -1939,34 +1974,61 @@ def _describe_critical_signals(item):
     return conflict_bullets, tech_lines
 
 
+def _format_section_status(resolved_count, total_count, item_noun):
+    """Return (status_label, counts_text, badge_class) using actual section progress."""
+    if total_count <= 0:
+        return "No items to review", f"0 {item_noun}s", "badge-low"
+    pending_count = total_count - resolved_count
+    if resolved_count <= 0:
+        return "Not started", f"0 completed · {pending_count} pending", "badge-review"
+    if resolved_count < total_count:
+        return "In progress", f"{resolved_count} completed · {pending_count} pending", "badge-review"
+    return "Completed", f"{total_count} completed · 0 pending", "badge-high"
+
+
 def _render_decision_feedback_box(
     resolved,
     action_label="",
+    affected_nums="",
     retained_nums="",
     excluded_nums="",
+    outcome_text="",
     pending_message="",
 ):
-    """Render shared concise decision feedback without implying permanent deletion."""
+    """Render shared concise decision feedback across all CSV review sections."""
     if not resolved:
         render_html(
             f'<div class="decision-feedback-box decision-feedback-pending">{escape_html(pending_message)}</div>'
         )
         return
 
+    affected_line = (
+        f"<div><strong>Records affected:</strong> Records {escape_html(affected_nums)}</div>"
+        if affected_nums
+        else ""
+    )
     if excluded_nums:
         exclusion_line = (
             f"<div><strong>Listed as excluded:</strong> Records {escape_html(excluded_nums)} "
-            f"(not permanently deleted &mdash; preserved in the Excluded Records report).</div>"
+            f"(not permanently deleted &mdash; available in the Excluded Records report).</div>"
         )
     else:
-        exclusion_line = "<div><strong>Listed as excluded:</strong> None (all records retained).</div>"
+        exclusion_line = "<div><strong>Listed as excluded:</strong> None (all affected records retained).</div>"
+
+    outcome_line = (
+        f"<div><strong>Outcome:</strong> {escape_html(outcome_text)}</div>"
+        if outcome_text
+        else ""
+    )
 
     render_html(
         f"""
         <div class="decision-feedback-box">
             <div><strong>Saved decision:</strong> {escape_html(action_label)}</div>
+            {affected_line}
             <div><strong>Selected for retention:</strong> Records {escape_html(retained_nums)}</div>
             {exclusion_line}
+            {outcome_line}
             <div style="margin-top:0.2rem; font-size:0.78rem; opacity:0.9;">You can change this decision at any time before final export.</div>
         </div>
         """
@@ -1978,6 +2040,7 @@ def _render_group_decision_feedback(decision, grp, row_number_by_idx, resolved):
     action = decision["action"]
     kept_indices = tuple(decision["kept_row_indices"])
     all_indices = tuple(row.row_index for row in grp.rows)
+    affected_nums = ", ".join(f"#{row_number_by_idx[idx]}" for idx in all_indices)
 
     if not resolved:
         msg = (
@@ -2001,11 +2064,19 @@ def _render_group_decision_feedback(decision, grp, row_number_by_idx, resolved):
         GROUP_ACTION_KEEP_ALL: "Keep all records",
         GROUP_ACTION_NOT_DUPLICATES: "These are not duplicates",
     }
+    outcome_map = {
+        GROUP_ACTION_KEEP_ONE: "Only the chosen record stays in the cleaned dataset; remaining record(s) are listed in Excluded Records.",
+        GROUP_ACTION_KEEP_MULTIPLE: "Your selected records stay in the cleaned dataset; unselected record(s) are listed in Excluded Records.",
+        GROUP_ACTION_KEEP_ALL: "Every record in this duplicate group is retained in your cleaned dataset.",
+        GROUP_ACTION_NOT_DUPLICATES: "Records are treated as distinct items and all remain retained in your cleaned dataset.",
+    }
     _render_decision_feedback_box(
         resolved=True,
         action_label=action_text_map.get(action, action),
+        affected_nums=affected_nums,
         retained_nums=retained_nums,
         excluded_nums=excluded_nums,
+        outcome_text=outcome_map.get(action, ""),
     )
 
 
@@ -2091,7 +2162,63 @@ def _render_csv_review_workflow(ctx):
         )
     else:
         progress_pct = 100
-        progress_status_line = "0 items require a decision"
+        progress_status_line = "No items to review"
+
+    try:
+        export_bundle = generate_validated_csv_export_bundle(
+            csv_dataset=csv_dataset,
+            review_plan=review_plan,
+            decisions_state=decisions_state,
+            total_matches=len(ctx["detailed_pairs"]),
+            threshold=ctx["threshold"],
+            source_name=ctx["source_name"],
+            external_translation_enabled=bool(st.session_state.get("allow_external_translation", False)),
+        )
+        export_error = None
+    except (ReconciliationError, ValueError) as exc:
+        export_bundle = None
+        export_error = exc
+
+    if progress.total_decisions_required == 0:
+        review_status_summary = (
+            f"<strong>Review Complete:</strong> No duplicate groups, borderline matches, or critical differences "
+            f"were found across all <strong>{csv_dataset.total_rows}</strong> original CSV row(s)."
+        )
+    elif progress.remaining_decisions == 0:
+        review_status_summary = (
+            f"<strong>All Decisions Complete:</strong> Resolved <strong>{progress.resolved_decisions} of {progress.total_decisions_required}</strong> "
+            f"item(s) ({progress.resolved_groups}/{progress.total_groups} duplicate group(s), "
+            f"{progress.resolved_potential_matches}/{progress.total_potential_matches} potential match(es), "
+            f"{progress.resolved_critical_differences}/{progress.total_critical_differences} critical difference(s))."
+        )
+    else:
+        review_status_summary = (
+            f"<strong>Review Progress:</strong> <strong>{progress.resolved_groups} of {progress.total_groups}</strong> duplicate group(s) resolved "
+            f"&middot; <strong>{progress.remaining_decisions}</strong> total decision(s) remaining "
+            f"({progress.resolved_decisions} of {progress.total_decisions_required} completed)."
+        )
+
+    if export_error is not None:
+        safety_status_html = (
+            f'<div class="readiness-item readiness-blocked">'
+            f'<strong>Data Safety Status: Verification failed (downloads blocked)</strong><br/>'
+            f'{escape_html(str(export_error))} Resolved and unresolved items cannot be downloaded until reconciliation passes.'
+            f'</div>'
+        )
+    else:
+        rec = export_bundle.reconciliation
+        pending_ready_note = (
+            " Downloads are available now even while some decisions remain pending."
+            if progress.remaining_decisions > 0
+            else " All records are verified and ready to download."
+        )
+        safety_status_html = (
+            f'<div class="readiness-item readiness-safe">'
+            f'<strong>Data Safety Status: Reconciled &amp; ready to download</strong><br/>'
+            f'Every original record ({rec.original_count}) has one valid disposition: '
+            f'{rec.retained_count} retained + {rec.excluded_count} excluded.{pending_ready_note}'
+            f'</div>'
+        )
 
     render_html(
         f"""
@@ -2131,7 +2258,7 @@ def _render_csv_review_workflow(ctx):
             <div class="review-progress-meta">
                 <span>
                     <strong>Items requiring a decision:</strong> {progress.total_decisions_required}
-                    ({progress.total_groups} group(s), {progress.total_potential_matches} match pair(s), {progress.total_critical_differences} difference alert(s))
+                    ({progress.total_groups} duplicate group(s), {progress.total_potential_matches} potential-match pair(s), {progress.total_critical_differences} critical-difference alert(s))
                     &middot; <strong>Completed:</strong> {progress.resolved_decisions}
                     &middot; <strong>Pending:</strong> {progress.remaining_decisions}
                 </span>
@@ -2140,34 +2267,16 @@ def _render_csv_review_workflow(ctx):
             <div class="review-progress-track">
                 <div class="review-progress-fill" style="width: {progress_pct}%;"></div>
             </div>
+            <div class="readiness-grid">
+                <div class="readiness-item">
+                    {review_status_summary}<br/>
+                    <span style="color:#64748B;">Unreviewed records are kept in your cleaned dataset by default (unresolved duplicate groups, potential matches, and critical differences retain all their records).</span>
+                </div>
+                {safety_status_html}
+            </div>
         </div>
         """
     )
-
-    if progress.total_decisions_required == 0:
-        render_html(
-            f"""
-            <div class="summary-callout">
-                <strong>Review Complete:</strong> No duplicate groups, borderline matches, or factual conflicts were found across all <strong>{csv_dataset.total_rows}</strong> original CSV row(s). Every original row is preserved intact.
-            </div>
-            """
-        )
-    elif progress.remaining_decisions == 0:
-        render_html(
-            f"""
-            <div class="summary-callout">
-                <strong>All Decisions Complete:</strong> Resolved <strong>{progress.resolved_decisions} of {progress.total_decisions_required}</strong> review item(s) ({progress.resolved_groups}/{progress.total_groups} duplicate group(s) and {progress.resolved_review_items}/{progress.total_review_items} item(s) needing review). Your original CSV data remains untouched.
-            </div>
-            """
-        )
-    else:
-        render_html(
-            f"""
-            <div class="summary-callout">
-                <strong>Review Progress:</strong> <strong>{progress.resolved_groups} of {progress.total_groups}</strong> duplicate group(s) resolved &middot; <strong>{progress.remaining_decisions}</strong> total decision(s) remaining ({progress.resolved_decisions} of {progress.total_decisions_required} completed). No records are changed or deleted automatically.
-            </div>
-            """
-        )
 
     tab_confirmed, tab_unique, tab_potential, tab_critical, tab_downloads = st.tabs([
         f"Confirmed Duplicates ({confirmed_group_count})",
@@ -2177,10 +2286,34 @@ def _render_csv_review_workflow(ctx):
         "Downloads (8)",
     ])
 
+    conf_status_lbl, conf_status_det, conf_status_cls = _format_section_status(
+        progress.resolved_groups,
+        progress.total_groups,
+        "group",
+    )
+    pot_status_lbl, pot_status_det, pot_status_cls = _format_section_status(
+        progress.resolved_potential_matches,
+        progress.total_potential_matches,
+        "pair",
+    )
+    crit_status_lbl, crit_status_det, crit_status_cls = _format_section_status(
+        progress.resolved_critical_differences,
+        progress.total_critical_differences,
+        "alert",
+    )
+
     with tab_confirmed:
-        render_html("<h3 class='section-heading'>Confirmed Duplicates</h3>")
         render_html(
-            f"<p class='section-desc'>Records identified as duplicates by the matching system. {progress.resolved_groups} of {progress.total_groups} group(s) resolved ({progress.remaining_groups} remaining).</p>"
+            f"""
+            <div class="section-status-row">
+                <h3 class='section-heading' style='margin:0;'>Confirmed Duplicates</h3>
+                <span class="section-status-chip">
+                    <span class="match-badge {conf_status_cls}" style="margin-right:6px;">{escape_html(conf_status_lbl)}</span>
+                    {escape_html(conf_status_det)}
+                </span>
+            </div>
+            <p class='section-desc'>Records identified as duplicates by the matching system. Unresolved groups keep all their records by default.</p>
+            """
         )
         if not review_plan.confirmed_groups:
             st.info("No confirmed duplicate groups were found in this CSV upload.")
@@ -2440,9 +2573,17 @@ def _render_csv_review_workflow(ctx):
                 )
 
     with tab_potential:
-        render_html("<h3 class='section-heading'>Potential Matches</h3>")
         render_html(
-            "<p class='section-desc'>Records that look similar but need your confirmation. Unresolved and rejected pairs keep all records retained safely.</p>"
+            f"""
+            <div class="section-status-row">
+                <h3 class='section-heading' style='margin:0;'>Potential Matches</h3>
+                <span class="section-status-chip">
+                    <span class="match-badge {pot_status_cls}" style="margin-right:6px;">{escape_html(pot_status_lbl)}</span>
+                    {escape_html(pot_status_det)}
+                </span>
+            </div>
+            <p class='section-desc'>Records that look similar but need your confirmation. Unresolved and rejected pairs keep both records retained safely.</p>
+            """
         )
         if not review_plan.potential_matches:
             st.info("No borderline potential matches requiring review were detected.")
@@ -2639,30 +2780,38 @@ def _render_csv_review_workflow(ctx):
                         _render_decision_feedback_box(
                             resolved=True,
                             action_label="Reject the match",
+                            affected_nums=f"#{item.row_a.record_number}, #{item.row_b.record_number}",
                             retained_nums=f"#{item.row_a.record_number}, #{item.row_b.record_number}",
                             excluded_nums="",
+                            outcome_text="These records stay ungrouped and both remain in your cleaned dataset.",
                         )
                     elif pot_dec["decision"] == POTENTIAL_DECISION_CONFIRM:
                         if kept_indices_p == (item.row_index_a,):
                             _render_decision_feedback_box(
                                 resolved=True,
                                 action_label=f"Confirm as duplicates — keep Record #{item.row_a.record_number}",
+                                affected_nums=f"#{item.row_a.record_number}, #{item.row_b.record_number}",
                                 retained_nums=f"#{item.row_a.record_number}",
                                 excluded_nums=f"#{item.row_b.record_number}",
+                                outcome_text="Selected record stays in the cleaned dataset; the other record is listed in Excluded Records.",
                             )
                         elif kept_indices_p == (item.row_index_b,):
                             _render_decision_feedback_box(
                                 resolved=True,
                                 action_label=f"Confirm as duplicates — keep Record #{item.row_b.record_number}",
+                                affected_nums=f"#{item.row_a.record_number}, #{item.row_b.record_number}",
                                 retained_nums=f"#{item.row_b.record_number}",
                                 excluded_nums=f"#{item.row_a.record_number}",
+                                outcome_text="Selected record stays in the cleaned dataset; the other record is listed in Excluded Records.",
                             )
                         elif kept_indices_p == (item.row_index_a, item.row_index_b):
                             _render_decision_feedback_box(
                                 resolved=True,
                                 action_label="Confirm match and keep both records",
+                                affected_nums=f"#{item.row_a.record_number}, #{item.row_b.record_number}",
                                 retained_nums=f"#{item.row_a.record_number}, #{item.row_b.record_number}",
                                 excluded_nums="",
+                                outcome_text="Both records remain in your cleaned dataset.",
                             )
                         else:
                             _render_decision_feedback_box(
@@ -2682,9 +2831,17 @@ def _render_csv_review_workflow(ctx):
                         )
 
     with tab_critical:
-        render_html("<h3 class='section-heading'>Critical Differences</h3>")
         render_html(
-            "<p class='section-desc'>Similar records with important differences that need careful review. Both records are kept separately unless you explicitly choose one to retain.</p>"
+            f"""
+            <div class="section-status-row">
+                <h3 class='section-heading' style='margin:0;'>Critical Differences</h3>
+                <span class="section-status-chip">
+                    <span class="match-badge {crit_status_cls}" style="margin-right:6px;">{escape_html(crit_status_lbl)}</span>
+                    {escape_html(crit_status_det)}
+                </span>
+            </div>
+            <p class='section-desc'>Similar records with important differences that need careful review. Both records are kept separately unless you explicitly choose one to retain.</p>
+            """
         )
         if not review_plan.critical_differences:
             st.success("No critical factual conflicts were flagged across similar records.")
@@ -2844,22 +3001,28 @@ def _render_csv_review_workflow(ctx):
                         _render_decision_feedback_box(
                             resolved=True,
                             action_label="Keep both records separately",
+                            affected_nums=f"#{item.row_a.record_number}, #{item.row_b.record_number}",
                             retained_nums=f"#{item.row_a.record_number}, #{item.row_b.record_number}",
                             excluded_nums="",
+                            outcome_text="Both records remain kept separately in your cleaned dataset.",
                         )
                     elif d_crit == CRITICAL_DECISION_KEEP_A:
                         _render_decision_feedback_box(
                             resolved=True,
                             action_label=f"Treat as duplicates — keep Record #{item.row_a.record_number}",
+                            affected_nums=f"#{item.row_a.record_number}, #{item.row_b.record_number}",
                             retained_nums=f"#{item.row_a.record_number}",
                             excluded_nums=f"#{item.row_b.record_number}",
+                            outcome_text="Selected record stays in the cleaned dataset; the other record is listed in Excluded Records.",
                         )
                     elif d_crit == CRITICAL_DECISION_KEEP_B:
                         _render_decision_feedback_box(
                             resolved=True,
                             action_label=f"Treat as duplicates — keep Record #{item.row_b.record_number}",
+                            affected_nums=f"#{item.row_a.record_number}, #{item.row_b.record_number}",
                             retained_nums=f"#{item.row_b.record_number}",
                             excluded_nums=f"#{item.row_a.record_number}",
+                            outcome_text="Selected record stays in the cleaned dataset; the other record is listed in Excluded Records.",
                         )
                     else:
                         _render_decision_feedback_box(
@@ -2876,31 +3039,61 @@ def _render_csv_review_workflow(ctx):
             review_plan=review_plan,
             decisions_state=decisions_state,
             key_prefix="results_dl",
+            precomputed_bundle=export_bundle,
+            precomputed_error=export_error,
+            progress=progress,
         )
 
 
-def _render_csv_download_results_section(ctx, review_plan, decisions_state, key_prefix="results_dl"):
+def _render_csv_download_results_section(
+    ctx,
+    review_plan,
+    decisions_state,
+    key_prefix="results_dl",
+    precomputed_bundle=None,
+    precomputed_error=None,
+    progress=None,
+):
     """Validate record-level reconciliation and render the 8 validated CSV downloads."""
     render_html("<h3 class='section-heading'>Download Results</h3>")
     render_html("<p class='section-desc'>Download your cleaned data and analysis reports.</p>")
-    try:
-        bundle = generate_validated_csv_export_bundle(
-            csv_dataset=ctx["csv_dataset"],
-            review_plan=review_plan,
-            decisions_state=decisions_state,
-            total_matches=len(ctx["detailed_pairs"]),
-            threshold=ctx["threshold"],
-            source_name=ctx["source_name"],
-            external_translation_enabled=bool(st.session_state.get("allow_external_translation", False)),
-        )
-    except (ReconciliationError, ValueError) as exc:
+
+    if progress is None:
+        progress = compute_review_progress(review_plan, decisions_state)
+
+    if precomputed_error is not None:
         st.error(
-            f"Export blocked: Record-level reconciliation failed ({exc}). "
+            f"Export blocked: Record-level reconciliation failed ({precomputed_error}). "
             "No CSV downloads are available until reconciliation succeeds."
         )
         return
 
+    if precomputed_bundle is not None:
+        bundle = precomputed_bundle
+    else:
+        try:
+            bundle = generate_validated_csv_export_bundle(
+                csv_dataset=ctx["csv_dataset"],
+                review_plan=review_plan,
+                decisions_state=decisions_state,
+                total_matches=len(ctx["detailed_pairs"]),
+                threshold=ctx["threshold"],
+                source_name=ctx["source_name"],
+                external_translation_enabled=bool(st.session_state.get("allow_external_translation", False)),
+            )
+        except (ReconciliationError, ValueError) as exc:
+            st.error(
+                f"Export blocked: Record-level reconciliation failed ({exc}). "
+                "No CSV downloads are available until reconciliation succeeds."
+            )
+            return
+
     rec = bundle.reconciliation
+    review_readiness_note = (
+        "All review items have saved decisions."
+        if progress.remaining_decisions == 0
+        else f"{progress.remaining_decisions} review item(s) remain undecided and are retained safely in your cleaned CSV."
+    )
     render_html(
         f"""
         <div class="kpi-container">
@@ -2926,7 +3119,8 @@ def _render_csv_download_results_section(ctx, review_plan, decisions_state, key_
             </div>
         </div>
         <div class="summary-callout">
-            <strong>Reconciliation Status:</strong> Verified &mdash; Original ({rec.original_count}) = Retained ({rec.retained_count}) + Excluded ({rec.excluded_count}). All 8 CSV exports are validated and ready to download.
+            <strong>Reconciliation Status:</strong> Verified &mdash; Original ({rec.original_count}) = Retained ({rec.retained_count}) + Excluded ({rec.excluded_count}). All 8 CSV exports are validated and ready to download.<br/>
+            <span style="font-size:0.84rem;">{escape_html(review_readiness_note)}</span>
         </div>
         """
     )

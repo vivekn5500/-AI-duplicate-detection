@@ -108,7 +108,7 @@ class TestT21B1ResultsOverview(unittest.TestCase):
 
                 # Review progress breakdown
                 self.assertIn("<strong>Items requiring a decision:</strong> 4", md)
-                self.assertIn("(2 group(s), 1 match pair(s), 1 difference alert(s))", md)
+                self.assertIn("(2 duplicate group(s), 1 potential-match pair(s), 1 critical-difference alert(s))", md)
                 self.assertIn("<strong>Completed:</strong> 0", md)
                 self.assertIn("<strong>Pending:</strong> 4", md)
 
@@ -183,7 +183,7 @@ class TestT21B1ResultsOverview(unittest.TestCase):
                 md = "\n".join(m.value for m in at.markdown)
                 self.assertIn("<h1>Your analysis results</h1>", md)
                 self.assertIn("0 of 0 item(s) completed", md)
-                self.assertIn("0 items require a decision", md)
+                self.assertIn("No items to review", md)
                 self.assertIn("<strong>Review Complete:</strong>", md)
                 self.assertEqual(
                     [t.label for t in at.tabs],
