@@ -317,14 +317,18 @@ class CsvExportBundle:
 
 
 def _make_unique_display_columns(columns):
-    """Ensure unique column names for pandas DataFrame display without mutating CSV headers."""
-    seen = {}
+    """Ensure strictly unique column names for pandas/PyArrow DataFrame display without mutating CSV headers."""
+    used = set()
     unique_cols = []
     for col in columns:
         base = str(col) if str(col) != "" else "Unnamed_Column"
-        count = seen.get(base, 0)
-        seen[base] = count + 1
-        unique_cols.append(base if count == 0 else f"{base} ({count + 1})")
+        candidate = base
+        suffix = 2
+        while candidate in used:
+            candidate = f"{base} ({suffix})"
+            suffix += 1
+        used.add(candidate)
+        unique_cols.append(candidate)
     return unique_cols
 
 
@@ -732,6 +736,7 @@ def generate_validated_csv_export_bundle(
     excluded_csv_bytes = export_excluded_records_csv_bytes(csv_dataset, reconciliation)
 
     cleaned_preview_df = build_cleaned_csv_dataframe(csv_dataset, reconciliation)
+    cleaned_preview_df.columns = _make_unique_display_columns(cleaned_preview_df.columns)
     excluded_preview_df = build_excluded_records_dataframe(csv_dataset, reconciliation)
 
     confirmed_groups_df = build_confirmed_groups_report(

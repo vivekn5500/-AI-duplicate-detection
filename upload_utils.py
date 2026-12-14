@@ -292,9 +292,34 @@ def parse_csv_bytes_with_dataset(
             "The uploaded CSV file contains no data or columns."
         ) from exc
     except (pd.errors.ParserError, ValueError) as exc:
-        raise UploadValidationError(
-            "Unable to parse the CSV file. Please check that it is properly formatted."
-        ) from exc
+        msg = str(exc)
+        if "Expected " in msg and " saw " in msg:
+            try:
+                ragged_rows = [row for row in csv.reader(io.StringIO(decoded_text)) if row]
+                max_cols = max((len(r) for r in ragged_rows), default=0)
+                if len(ragged_rows) >= 2 and max_cols > len(ragged_rows[0]):
+                    with warnings.catch_warnings():
+                        warnings.simplefilter("ignore", pd.errors.ParserWarning)
+                        wide_df = pd.read_csv(
+                            io.StringIO(decoded_text),
+                            dtype=str,
+                            keep_default_na=False,
+                            names=list(range(max_cols)),
+                            header=None,
+                        )
+                    df = wide_df.iloc[1:].reset_index(drop=True)
+                else:
+                    raise UploadValidationError(
+                        "Unable to parse the CSV file. Please check that it is properly formatted."
+                    ) from exc
+            except (csv.Error, pd.errors.ParserError, ValueError) as inner_exc:
+                raise UploadValidationError(
+                    "Unable to parse the CSV file. Please check that it is properly formatted."
+                ) from inner_exc
+        else:
+            raise UploadValidationError(
+                "Unable to parse the CSV file. Please check that it is properly formatted."
+            ) from exc
 
     if df.shape[1] == 0:
         raise UploadValidationError("The uploaded CSV file has no columns.")

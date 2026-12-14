@@ -1797,7 +1797,7 @@ def _render_csv_review_workflow(ctx):
                     st.radio(
                         f"Decision for Duplicate Group #{grp.group_number}",
                         options=group_action_options,
-                        format_func=lambda opt: group_action_labels[opt],
+                        format_func=lambda opt, _gal=group_action_labels: _gal[opt],
                         key=action_key,
                         horizontal=True,
                         on_change=_on_csv_group_action_change,
@@ -1810,7 +1810,7 @@ def _render_csv_review_workflow(ctx):
                             f"Select the one record to keep in Group #{grp.group_number}",
                             options=[row.row_index for row in grp.rows],
                             index=None,
-                            format_func=lambda r_idx: f"Record #{row_number_by_idx[r_idx]}",
+                            format_func=lambda r_idx, _rm=row_number_by_idx: f"Record #{_rm[r_idx]}",
                             key=one_key,
                             horizontal=True,
                             on_change=_on_csv_group_one_select,
@@ -1928,7 +1928,7 @@ def _render_csv_review_workflow(ctx):
                     st.radio(
                         f"Decision for Potential Match #{item.review_number}",
                         options=pot_options,
-                        format_func=lambda opt: pot_labels[opt],
+                        format_func=lambda opt, _pl=pot_labels: _pl[opt],
                         key=pot_key,
                         horizontal=True,
                         on_change=_on_csv_potential_change,
@@ -1944,7 +1944,7 @@ def _render_csv_review_workflow(ctx):
                         st.radio(
                             f"Which record to keep for Potential Match #{item.review_number}",
                             options=list(keep_labels.keys()),
-                            format_func=lambda opt: keep_labels[opt],
+                            format_func=lambda opt, _kl=keep_labels: _kl[opt],
                             key=pot_keep_key,
                             horizontal=True,
                             on_change=_on_csv_potential_change,
@@ -2016,7 +2016,7 @@ def _render_csv_review_workflow(ctx):
                     st.radio(
                         f"Explicit decision for Critical Difference #{item.alert_number}",
                         options=crit_options,
-                        format_func=lambda opt: crit_labels[opt],
+                        format_func=lambda opt, _cl=crit_labels: _cl[opt],
                         key=crit_key,
                         horizontal=True,
                         on_change=_on_csv_critical_change,
