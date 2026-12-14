@@ -792,6 +792,133 @@ st.markdown("""
         margin: 0 0 0.9rem 0;
     }
 
+    /* CSV Side-by-Side Comparison & Review UX (T-21B.2) */
+    .csv-row-card {
+        padding: 0.9rem 1rem !important;
+        margin-bottom: 0.6rem !important;
+        background: #FFFFFF;
+        border: 1px solid #E5E3DC;
+        border-radius: 10px;
+    }
+    .csv-row-card-retained {
+        border: 1.5px solid #15803D !important;
+        background: #F7FDF9 !important;
+    }
+    .csv-field-row {
+        padding: 0.42rem 0.5rem;
+        border-bottom: 1px solid #F1F5F9;
+        border-radius: 6px;
+        margin-bottom: 0.15rem;
+    }
+    .csv-field-row:last-child {
+        border-bottom: none;
+        margin-bottom: 0;
+    }
+    .csv-field-diff {
+        background: #FFFBEB;
+        border-left: 3px solid #D97706;
+    }
+    .csv-field-label {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        gap: 0.5rem;
+        font-size: 0.76rem;
+        font-weight: 600;
+        color: #475569;
+        margin-bottom: 0.14rem;
+    }
+    .csv-diff-pill {
+        font-size: 0.68rem;
+        font-weight: 600;
+        color: #92400E;
+        background: #FEF3C7;
+        padding: 1px 7px;
+        border-radius: 999px;
+    }
+    .csv-field-val {
+        font-size: 0.87rem;
+        line-height: 1.45;
+        color: #0F172A;
+        white-space: pre-wrap;
+        overflow-wrap: anywhere;
+    }
+    .csv-cell-empty {
+        color: #94A3B8;
+        font-style: italic;
+    }
+    .csv-cell-value {
+        color: #0F172A;
+    }
+    .group-meta-bar {
+        display: flex;
+        flex-wrap: wrap;
+        justify-content: space-between;
+        align-items: center;
+        gap: 0.5rem 1rem;
+        padding-bottom: 0.55rem;
+        margin-bottom: 0.6rem;
+        border-bottom: 1px solid #E5E3DC;
+    }
+    .group-meta-sub {
+        font-size: 0.84rem;
+        color: #475569;
+    }
+    .match-why-box {
+        background: #F8FAFC;
+        border: 1px solid #E2E8F0;
+        border-radius: 8px;
+        padding: 0.7rem 0.9rem;
+        margin-bottom: 0.75rem;
+        font-size: 0.86rem;
+        color: #1E293B;
+        line-height: 1.45;
+    }
+    .tech-details {
+        margin-top: 0.4rem;
+        font-size: 0.81rem;
+        color: #475569;
+    }
+    .tech-details summary {
+        cursor: pointer;
+        color: #1D4ED8;
+        font-weight: 500;
+    }
+    .tech-details-body {
+        margin-top: 0.35rem;
+        padding-top: 0.35rem;
+        border-top: 1px solid #E2E8F0;
+    }
+    .decision-help-text {
+        font-size: 0.83rem;
+        color: #475569;
+        margin: -0.25rem 0 0.65rem 0;
+    }
+    .decision-feedback-box {
+        background: #F0FDF4;
+        border: 1px solid #BBF7D0;
+        border-radius: 8px;
+        padding: 0.7rem 0.95rem;
+        margin-top: 0.65rem;
+        font-size: 0.84rem;
+        color: #14532D;
+        line-height: 1.5;
+    }
+    .decision-feedback-pending {
+        background: #FFFBEB;
+        border: 1px solid #FDE68A;
+        color: #78350F;
+    }
+    @media (max-width: 768px) {
+        .overview-grid {
+            grid-template-columns: repeat(2, 1fr);
+        }
+        .group-meta-bar {
+            flex-direction: column;
+            align-items: flex-start;
+        }
+    }
+
     /* Cluster Cards */
     .group-card {
         background: #FFFFFF;
@@ -1677,10 +1804,119 @@ def _format_group_status_label(decision_entry, row_number_by_idx):
         return "badge-high", "Resolved: Keep All Records"
     if action == GROUP_ACTION_NOT_DUPLICATES:
         return "badge-high", "Resolved: Not Duplicates"
-    return "badge-review", "Pending Your Decision"
+    return "badge-review", "Decision pending"
 
 
-def _render_csv_side_by_side_rows(rows, headers, row_status_fn=None, action_button_fn=None):
+def _compute_group_differing_columns(rows, column_count):
+    """Return column indices where cell values differ across rows in a duplicate group."""
+    if len(rows) <= 1 or column_count <= 0:
+        return frozenset()
+    differing = set()
+    for col_idx in range(column_count):
+        vals = {
+            row.cells[col_idx] if col_idx < len(row.cells) else ""
+            for row in rows
+        }
+        if len(vals) > 1:
+            differing.add(col_idx)
+    return frozenset(differing)
+
+
+def _build_group_match_explanation(grp, headers, differing_cols):
+    """Build plain-language match summary, difference summary, and technical lines from analysis data."""
+    first_col_texts = {row.matching_text for row in grp.rows}
+    all_signals = []
+    for pd_item in grp.pair_details:
+        for sig in pd_item.detected_signals:
+            sig_str = (
+                f"{sig.get('signal_type', 'difference')}: "
+                f"{sig.get('detail_a', '')} vs {sig.get('detail_b', '')}"
+            )
+            if sig_str not in all_signals:
+                all_signals.append(sig_str)
+
+    if len(first_col_texts) <= 1:
+        plain_summary = "These records have identical text in the first column."
+    elif all_signals:
+        plain_summary = "These records contain very similar descriptions, with minor differences noted in the compared text."
+    elif grp.max_hybrid_score >= 0.90 or grp.max_semantic_score >= 0.90:
+        plain_summary = "These records contain very similar descriptions."
+    else:
+        plain_summary = "These records contain similar descriptions above the matching cutoff."
+
+    diff_col_names = []
+    for col_idx in sorted(differing_cols):
+        raw_h = headers[col_idx] if col_idx < len(headers) else ""
+        diff_col_names.append(raw_h if raw_h.strip() else f"Column {col_idx + 1}")
+
+    technical_lines = [
+        f"Record #{pd_item.record_number_a} vs Record #{pd_item.record_number_b}: "
+        f"Hybrid Score {pd_item.hybrid_score:.2f} | Cosine Similarity {pd_item.semantic_score:.2f} — {pd_item.explanation}"
+        for pd_item in grp.pair_details
+    ]
+    return plain_summary, all_signals, diff_col_names, technical_lines
+
+
+def _render_group_decision_feedback(decision, grp, row_number_by_idx, resolved):
+    """Render concise decision feedback without implying permanent deletion."""
+    action = decision["action"]
+    kept_indices = tuple(decision["kept_row_indices"])
+    all_indices = tuple(row.row_index for row in grp.rows)
+
+    if not resolved:
+        msg = (
+            "No decision saved yet. All records in this group remain retained by default "
+            "unless you choose to exclude duplicates."
+        )
+        if action in (GROUP_ACTION_KEEP_ONE, GROUP_ACTION_KEEP_MULTIPLE):
+            msg = (
+                "Selection incomplete &mdash; choose which record(s) to keep above to save this decision. "
+                "Until then, all records remain retained by default."
+            )
+        render_html(
+            f'<div class="decision-feedback-box decision-feedback-pending">{msg}</div>'
+        )
+        return
+
+    retained_nums = ", ".join(f"#{row_number_by_idx[idx]}" for idx in kept_indices)
+    excluded_indices = [idx for idx in all_indices if idx not in kept_indices]
+    excluded_nums = ", ".join(f"#{row_number_by_idx[idx]}" for idx in excluded_indices)
+
+    action_text_map = {
+        GROUP_ACTION_KEEP_ONE: "Keep one record",
+        GROUP_ACTION_KEEP_MULTIPLE: "Keep multiple records",
+        GROUP_ACTION_KEEP_ALL: "Keep all records",
+        GROUP_ACTION_NOT_DUPLICATES: "These are not duplicates",
+    }
+    action_label = action_text_map.get(action, action)
+    if excluded_indices:
+        exclusion_line = (
+            f"<div><strong>Listed as excluded:</strong> Records {escape_html(excluded_nums)} "
+            f"(not permanently deleted &mdash; preserved in the Excluded Records report).</div>"
+        )
+    else:
+        exclusion_line = "<div><strong>Listed as excluded:</strong> None (all records retained).</div>"
+
+    render_html(
+        f"""
+        <div class="decision-feedback-box">
+            <div><strong>Saved decision:</strong> {escape_html(action_label)}</div>
+            <div><strong>Selected for retention:</strong> Records {escape_html(retained_nums)}</div>
+            {exclusion_line}
+            <div style="margin-top:0.2rem; font-size:0.78rem; opacity:0.9;">You can change this decision at any time before final export.</div>
+        </div>
+        """
+    )
+
+
+def _render_csv_side_by_side_rows(
+    rows,
+    headers,
+    row_status_fn=None,
+    action_button_fn=None,
+    differing_col_indices=None,
+    is_retained_fn=None,
+):
     """Render complete original CSV rows side by side in columns (up to 3 per row)."""
     for start in range(0, len(rows), 3):
         chunk = rows[start : start + 3]
@@ -1692,12 +1928,15 @@ def _render_csv_side_by_side_rows(rows, headers, row_status_fn=None, action_butt
                     if row_status_fn is not None
                     else (None, "badge-low")
                 )
+                retained_flag = bool(is_retained_fn(row)) if is_retained_fn is not None else False
                 render_html(
                     build_csv_row_card_html(
                         row,
                         headers,
                         status_text=status_text,
                         badge_class=badge_class,
+                        differing_col_indices=differing_col_indices,
+                        is_retained=retained_flag,
                     )
                 )
                 if action_button_fn is not None:
@@ -1847,13 +2086,37 @@ def _render_csv_review_workflow(ctx):
             st.info("No confirmed duplicate groups were found in this CSV upload.")
         else:
             group_action_labels = {
-                GROUP_ACTION_PENDING: "Not decided yet",
-                GROUP_ACTION_KEEP_ONE: "Keep this record (choose one)",
-                GROUP_ACTION_KEEP_MULTIPLE: "Keep multiple selected records",
+                GROUP_ACTION_PENDING: "Undecided (keep all for now)",
+                GROUP_ACTION_KEEP_ONE: "Keep one record",
+                GROUP_ACTION_KEEP_MULTIPLE: "Keep multiple records",
                 GROUP_ACTION_KEEP_ALL: "Keep all records",
-                GROUP_ACTION_NOT_DUPLICATES: "Mark the group as not duplicates",
+                GROUP_ACTION_NOT_DUPLICATES: "These are not duplicates",
+            }
+            group_action_descriptions = {
+                GROUP_ACTION_PENDING: "No decision saved yet. All records in this group stay retained by default.",
+                GROUP_ACTION_KEEP_ONE: "Choose the version you want to retain. Other records will be listed separately as excluded.",
+                GROUP_ACTION_KEEP_MULTIPLE: "Retain the selected records. Unselected records will be listed separately as excluded.",
+                GROUP_ACTION_KEEP_ALL: "Keep every record in this group.",
+                GROUP_ACTION_NOT_DUPLICATES: "Keep all records separately.",
             }
             group_action_options = list(group_action_labels.keys())
+
+            first_pending_group_num = next(
+                (
+                    g.group_number
+                    for g in review_plan.confirmed_groups
+                    if not is_confirmed_group_resolved(
+                        get_confirmed_group_decision(decisions_state, g.row_indices)
+                    )
+                ),
+                review_plan.confirmed_groups[0].group_number,
+            )
+
+            if len(review_plan.confirmed_groups) > 1:
+                st.caption(
+                    f"Showing {len(review_plan.confirmed_groups)} duplicate groups. "
+                    "Open one group at a time to compare complete original records and save your decision."
+                )
 
             for grp in review_plan.confirmed_groups:
                 decision = get_confirmed_group_decision(decisions_state, grp.row_indices)
@@ -1886,38 +2149,100 @@ def _render_csv_review_workflow(ctx):
                             and row_idx in decision["kept_row_indices"]
                         )
 
-                with st.container(border=True):
+                record_nums_str = ", ".join(f"#{r.record_number}" for r in grp.rows)
+                if grp.pair_details:
+                    if abs(grp.min_hybrid_score - grp.max_hybrid_score) < 0.005:
+                        similarity_label = f"{grp.max_hybrid_score:.0%} similarity"
+                    else:
+                        similarity_label = (
+                            f"{grp.min_hybrid_score:.0%}\u2013{grp.max_hybrid_score:.0%} similarity"
+                        )
+                    expander_sim = f" \u00b7 {similarity_label}"
+                else:
+                    similarity_label = "No pair score"
+                    expander_sim = ""
+
+                expander_title = (
+                    f"Duplicate Group #{grp.group_number} ({len(grp.rows)} records) "
+                    f"\u00b7 Original records {record_nums_str} "
+                    f"\u00b7 {status_text}{expander_sim}"
+                )
+
+                with st.expander(
+                    expander_title,
+                    expanded=(grp.group_number == first_pending_group_num),
+                ):
                     render_html(
                         f"""
-                        <div class="match-header" style="margin-bottom:0.55rem;">
-                            <strong style="font-size:1rem; color:#0F172A;">Duplicate Group #{grp.group_number} ({len(grp.rows)} records)</strong>
+                        <div class="group-meta-bar">
+                            <div>
+                                <strong style="font-size:1rem; color:#0F172A;">Duplicate Group #{grp.group_number} ({len(grp.rows)} records)</strong>
+                                <div class="group-meta-sub">Original records {escape_html(record_nums_str)} &middot; {escape_html(similarity_label)}</div>
+                            </div>
                             <span class="match-badge {escape_html(status_badge_cls)}">{escape_html(status_text)}</span>
                         </div>
                         """
                     )
 
-                    pair_lines = []
-                    for pd_item in grp.pair_details:
-                        pair_lines.append(
-                            f'<div style="font-size:0.84rem; color:#334155; margin-bottom:0.25rem;">'
-                            f'<strong>Record #{pd_item.record_number_a} &harr; Record #{pd_item.record_number_b}:</strong> '
-                            f'Hybrid Score <strong>{pd_item.hybrid_score:.2f}</strong> &middot; '
-                            f'Semantic Similarity <strong>{pd_item.semantic_score:.2f}</strong> &mdash; '
-                            f'{escape_html(pd_item.explanation)}'
-                            f'</div>'
+                    differing_cols = _compute_group_differing_columns(
+                        grp.rows,
+                        csv_dataset.column_count,
+                    )
+                    plain_why, signal_notes, diff_col_names, tech_lines = _build_group_match_explanation(
+                        grp,
+                        csv_dataset.headers,
+                        differing_cols,
+                    )
+                    diff_summary_html = (
+                        f'<div style="margin-top:0.25rem; color:#475569;"><strong>Differing columns:</strong> {escape_html(", ".join(diff_col_names))}</div>'
+                        if diff_col_names
+                        else '<div style="margin-top:0.25rem; color:#475569;">All columns across these records have matching values.</div>'
+                    )
+                    signals_html = (
+                        "".join(
+                            f'<div style="margin-top:0.2rem; color:#92400E;">Detected text difference: {escape_html(s)}</div>'
+                            for s in signal_notes
                         )
-                    render_html("".join(pair_lines))
+                    )
+                    tech_html = (
+                        "".join(f"<div>{escape_html(line)}</div>" for line in tech_lines)
+                        if tech_lines
+                        else "<div>No pairwise similarity details recorded.</div>"
+                    )
+                    render_html(
+                        f"""
+                        <div class="match-why-box">
+                            <div><strong>Why these records were matched:</strong> {escape_html(plain_why)}</div>
+                            {diff_summary_html}
+                            {signals_html}
+                            <details class="tech-details">
+                                <summary>Technical match details</summary>
+                                <div class="tech-details-body">{tech_html}</div>
+                            </details>
+                        </div>
+                        """
+                    )
 
                     def _row_status(row, _dec=decision, _res=resolved):
                         act = _dec["action"]
                         kept = _dec["kept_row_indices"]
                         if act == GROUP_ACTION_KEEP_ALL or act == GROUP_ACTION_NOT_DUPLICATES:
-                            return "Kept", "badge-high"
+                            return "Retained", "badge-high"
                         if act in (GROUP_ACTION_KEEP_ONE, GROUP_ACTION_KEEP_MULTIPLE) and _res:
                             if row.row_index in kept:
-                                return "Selected to Keep", "badge-high"
-                            return "Not Selected", "badge-low"
-                        return "Pending Decision", "badge-review"
+                                return "Selected to retain", "badge-high"
+                            return "Excluded", "badge-low"
+                        return "Decision pending", "badge-review"
+
+                    def _is_retained(row, _dec=decision, _res=resolved):
+                        act = _dec["action"]
+                        kept = _dec["kept_row_indices"]
+                        if not _res:
+                            return False
+                        return (
+                            act in (GROUP_ACTION_KEEP_ALL, GROUP_ACTION_NOT_DUPLICATES)
+                            or row.row_index in kept
+                        )
 
                     def _row_button(row, _grp=grp, _ak=action_key, _ok=one_key):
                         st.button(
@@ -1934,6 +2259,8 @@ def _render_csv_review_workflow(ctx):
                         csv_dataset.headers,
                         row_status_fn=_row_status,
                         action_button_fn=_row_button,
+                        differing_col_indices=differing_cols,
+                        is_retained_fn=_is_retained,
                     )
 
                     st.radio(
@@ -1945,8 +2272,11 @@ def _render_csv_review_workflow(ctx):
                         on_change=_on_csv_group_action_change,
                         args=(grp.row_indices, action_key, one_key, multi_keys),
                     )
-
                     selected_action = st.session_state.get(action_key, decision["action"])
+                    render_html(
+                        f'<div class="decision-help-text">{escape_html(group_action_descriptions.get(selected_action, ""))}</div>'
+                    )
+
                     if selected_action == GROUP_ACTION_KEEP_ONE:
                         st.radio(
                             f"Select the one record to keep in Group #{grp.group_number}",
@@ -1959,7 +2289,7 @@ def _render_csv_review_workflow(ctx):
                             args=(grp.row_indices, one_key),
                         )
                     elif selected_action == GROUP_ACTION_KEEP_MULTIPLE:
-                        st.caption("Select the records you want to keep in this group:")
+                        st.caption("Select the records you want to retain in this group:")
                         cb_cols = st.columns(min(len(grp.rows), 4), gap="small")
                         for idx_pos, (row, (_, cb_key)) in enumerate(zip(grp.rows, multi_keys)):
                             with cb_cols[idx_pos % len(cb_cols)]:
@@ -1969,6 +2299,13 @@ def _render_csv_review_workflow(ctx):
                                     on_change=_on_csv_group_multi_change,
                                     args=(grp.row_indices, multi_keys),
                                 )
+
+                    _render_group_decision_feedback(
+                        decision,
+                        grp,
+                        row_number_by_idx,
+                        resolved,
+                    )
 
     with tab_unique:
         render_html("<h3 class='section-heading'>Unique Records</h3>")
