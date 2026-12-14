@@ -635,6 +635,11 @@ def build_arg_parser():
         help="Optional file path to write the full structured JSON report.",
     )
     parser.add_argument(
+        "--model",
+        default=DEFAULT_MODEL_NAME,
+        help=f"SentenceTransformer model name to evaluate (default: {DEFAULT_MODEL_NAME}).",
+    )
+    parser.add_argument(
         "--seed",
         type=int,
         default=42,
@@ -660,6 +665,7 @@ def main(argv=None):
             dataset_path=args.dataset,
             allow_external_translation=args.allow_external_translation,
             seed=args.seed,
+            model_name=args.model,
         )
     except (EvaluationError, ModelLoadError, PipelineExecutionError) as exc:
         print(f"Evaluation failed: {exc}", file=sys.stderr)

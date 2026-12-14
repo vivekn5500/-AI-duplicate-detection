@@ -241,6 +241,7 @@ class TestModeBOptInAlignmentAndFallbacks(unittest.TestCase):
             self.assertTrue(json_out.exists())
             saved = json.loads(json_out.read_text(encoding="utf-8"))
             self.assertEqual(saved["mode"], run_evaluation.MODE_ORIGINAL)
+            self.assertEqual(saved["model_name"], run_evaluation.DEFAULT_MODEL_NAME)
             self.assertEqual(stderr_buf.getvalue(), "")
 
             # With --allow-external-translation, stderr must warn before external calls
@@ -418,6 +419,48 @@ class TestDatasetValidationAndErrorHandling(unittest.TestCase):
             rc = run_evaluation.main(["--dataset", str(BENCHMARK_PATH)])
         self.assertEqual(rc, 1)
         self.assertIn("Offline and uncached", stderr_buf.getvalue())
+
+    def test_cli_model_flag_selects_requested_model(self):
+        with tempfile.TemporaryDirectory() as tmp_dir:
+            ds = _write_temp_dataset(
+                tmp_dir,
+                {
+                    "schema_version": "1.0",
+                    "dataset_name": "model_flag_test",
+                    "pairs": [
+                        {
+                            "pair_id": "p1",
+                            "text_a": "Alpha item",
+                            "text_b": "Alpha item",
+                            "label": 1,
+                            "category": "exact_duplicate",
+                            "language_a": "en",
+                            "language_b": "en",
+                        }
+                    ],
+                },
+            )
+            fake_model = Mock()
+            fake_model.encode.side_effect = _mock_encode_for_texts
+            seen_names = []
+
+            def fake_loader(name):
+                seen_names.append(name)
+                return fake_model
+
+            stdout_buf = io.StringIO()
+            with patch("run_evaluation.load_sentence_transformer", side_effect=fake_loader), contextlib.redirect_stdout(stdout_buf):
+                rc = run_evaluation.main(
+                    [
+                        "--dataset",
+                        str(ds),
+                        "--model",
+                        "paraphrase-multilingual-MiniLM-L12-v2",
+                    ]
+                )
+            self.assertEqual(rc, 0)
+            self.assertEqual(seen_names, ["paraphrase-multilingual-MiniLM-L12-v2"])
+            self.assertIn("paraphrase-multilingual-MiniLM-L12-v2", stdout_buf.getvalue())
 
 
 class TestCachedRealModelModeASmoke(unittest.TestCase):
