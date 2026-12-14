@@ -26,6 +26,27 @@ def dataframe_to_csv_bytes(df):
     return df.to_csv(index=False).encode("utf-8-sig")
 
 
+def build_csv_record_row_mapping(csv_dataset, record_indices):
+    """Map each analyzed record index (0..N-1) to its complete original CsvRowRecord."""
+    if csv_dataset is None:
+        return {}
+    return csv_dataset.map_analyzed_records(record_indices)
+
+
+def build_preserved_csv_dataframe(csv_dataset, row_indices=None):
+    """Return a fresh DataFrame containing preserved original CSV headers, rows, and cell values."""
+    if csv_dataset is None:
+        raise ValueError("csv_dataset must not be None.")
+    return csv_dataset.to_dataframe(row_indices=row_indices)
+
+
+def export_preserved_csv_bytes(csv_dataset, row_indices=None, encoding="utf-8-sig"):
+    """Serialize preserved original CSV dataset bytes with intact quoting, delimiters, and Unicode."""
+    if csv_dataset is None:
+        raise ValueError("csv_dataset must not be None.")
+    return csv_dataset.to_csv_bytes(row_indices=row_indices, encoding=encoding)
+
+
 def build_duplicate_records_report(
     original_data,
     groups,

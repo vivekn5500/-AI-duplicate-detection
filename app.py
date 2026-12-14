@@ -12,7 +12,10 @@ from sklearn.metrics.pairwise import cosine_similarity
 import upload_utils as _upload_utils_mod
 
 # Refresh upload_utils if a long-lived Streamlit process cached an older version in sys.modules.
-if not hasattr(_upload_utils_mod, "parse_pdf_bytes_with_metadata"):
+if (
+    not hasattr(_upload_utils_mod, "parse_pdf_bytes_with_metadata")
+    or not hasattr(_upload_utils_mod, "parse_csv_bytes_with_dataset")
+):
     _upload_utils_mod = importlib.reload(_upload_utils_mod)
 
 from export_utils import (
@@ -40,6 +43,7 @@ from upload_utils import (
     MAX_UPLOAD_SIZE_BYTES,
     UploadValidationError,
     parse_csv_bytes,
+    parse_csv_bytes_with_dataset,
     parse_manual_records,
     parse_pdf_bytes,
     parse_pdf_bytes_with_metadata,
@@ -87,6 +91,7 @@ def clear_analysis_state():
     st.session_state["cleaned_data"] = None
     st.session_state["original_data"] = None
     st.session_state["record_indices"] = None
+    st.session_state["csv_dataset"] = None
     st.session_state["keywords"] = {}
     st.session_state["translation_summary"] = None
     st.session_state["_cached_graph_key"] = None
@@ -109,6 +114,7 @@ _DEFAULTS = {
     "cleaned_data": None,
     "original_data": None,
     "record_indices": None,
+    "csv_dataset": None,
     "keywords": {},
     "translation_summary": None,
     "_cached_graph_key": None,
@@ -1015,7 +1021,12 @@ def create_graph(data, similarity_matrix, threshold, height=520, max_nodes=None,
     return net.generate_html()
 
 
-def _execute_pipeline_for_records(records, source_name, allow_external_translation):
+def _execute_pipeline_for_records(
+    records,
+    source_name,
+    allow_external_translation,
+    csv_dataset=None,
+):
     """Validate records and run deduplication analysis, updating session state cleanly."""
     with st.status("Finding duplicates across your records...", expanded=True) as status_indicator:
         try:
@@ -1032,6 +1043,9 @@ def _execute_pipeline_for_records(records, source_name, allow_external_translati
                 batch_translate_fn=lambda batch: translate_records(
                     batch,
                     consent_enabled=allow_external_translation,
+                ),
+                source_record_indices=(
+                    csv_dataset.record_row_indices if csv_dataset is not None else None
                 ),
             )
         except UploadValidationError as exc:
@@ -1071,6 +1085,7 @@ def _execute_pipeline_for_records(records, source_name, allow_external_translati
             st.session_state["cleaned_data"] = result["cleaned_data"]
             st.session_state["original_data"] = result["original_data"]
             st.session_state["record_indices"] = result.get("record_indices")
+            st.session_state["csv_dataset"] = csv_dataset
             st.session_state["keywords"] = result["keywords"]
             st.session_state["translation_summary"] = translation_summary
             st.session_state["input_source_name"] = source_name
@@ -1128,6 +1143,7 @@ def _compute_current_results_context():
         "pair_analyses": pair_analyses,
         "item_keywords": item_keywords,
         "record_indices": record_indices,
+        "csv_dataset": st.session_state.get("csv_dataset"),
         "threshold": threshold,
         "groups": groups,
         "detailed_pairs": detailed_pairs,
@@ -1623,6 +1639,7 @@ _pending_feedback = None
 if st.session_state.pop("_pending_run", False):
     _pend_channel = st.session_state.pop("_pending_channel", "CSV Spreadsheet")
     _pend_records = []
+    _pend_csv_dataset = None
     _pend_source = "Manual Text Input"
     _pend_err = None
 
@@ -1640,7 +1657,8 @@ if st.session_state.pop("_pending_run", False):
             _pend_source = getattr(_csv_file, "name", "Uploaded CSV")
             try:
                 raw_bytes = read_uploaded_file_bytes(_csv_file, "CSV")
-                _pend_records = parse_csv_bytes(raw_bytes)
+                _pend_csv_dataset = parse_csv_bytes_with_dataset(raw_bytes)
+                _pend_records = list(_pend_csv_dataset.records)
             except UploadValidationError as exc:
                 _pend_err = f"Unable to read CSV: {exc}"
     elif _pend_channel == "PDF Document":
@@ -1667,6 +1685,7 @@ if st.session_state.pop("_pending_run", False):
             _pend_records,
             source_name=_pend_source,
             allow_external_translation=bool(st.session_state["allow_external_translation"]),
+            csv_dataset=_pend_csv_dataset,
         )
         if succeeded:
             st.session_state["active_page"] = "Analysis Results"
@@ -1738,7 +1757,8 @@ if active_page == "Find Duplicates":
                 current_source_name = getattr(file, "name", "Uploaded CSV")
                 try:
                     raw_bytes = read_uploaded_file_bytes(file, "CSV")
-                    data = parse_csv_bytes(raw_bytes)
+                    csv_dataset = parse_csv_bytes_with_dataset(raw_bytes)
+                    data = list(csv_dataset.records)
                     size_label = _format_file_size(len(raw_bytes))
                     render_html(
                         f"""

@@ -603,6 +603,30 @@ def _compute_hybrid_analysis(
     return hybrid_matrix, pair_analyses
 
 
+def _validate_source_record_indices(source_record_indices, record_count):
+    """Validate optional mapping from input record position to original source row index."""
+    if source_record_indices is None:
+        return None
+    try:
+        indices = list(source_record_indices)
+    except TypeError as exc:
+        raise PipelineExecutionError(
+            "source_record_indices must be an iterable of non-negative integers."
+        ) from exc
+    if len(indices) != record_count:
+        raise PipelineExecutionError(
+            "Source record index count does not match the input record count."
+        )
+    validated = []
+    for idx in indices:
+        if isinstance(idx, bool) or not isinstance(idx, (int, np.integer)) or int(idx) < 0:
+            raise PipelineExecutionError(
+                "Source record indices must be non-negative integers."
+            )
+        validated.append(int(idx))
+    return validated
+
+
 def run_analysis_pipeline(
     records,
     translate_fn,
@@ -613,14 +637,20 @@ def run_analysis_pipeline(
     max_records=MAX_RECORDS,
     progress_callback=None,
     batch_translate_fn=None,
+    source_record_indices=None,
 ):
     """Execute translation, cleaning, embedding, similarity, and YAKE preserving order.
 
     Rejects datasets exceeding max_records before any expensive processing runs.
     Preserves every surviving input record (including exact duplicates) and tracks
-    their zero-based input positions in `record_indices`.
+    their zero-based original positions in `record_indices` (mapped through
+    `source_record_indices` when supplied, e.g. for CSV datasets).
     """
     validate_records_for_analysis(records, max_records=max_records)
+    validated_source_indices = _validate_source_record_indices(
+        source_record_indices,
+        len(records),
+    )
 
     def report(message):
         if progress_callback is not None:
@@ -679,7 +709,12 @@ def run_analysis_pipeline(
             original_data.append(item)
             eval_text = translated if isinstance(translated, str) and translated.strip() else item
             eval_texts.append(eval_text)
-            record_indices.append(idx)
+            mapped_idx = (
+                validated_source_indices[idx]
+                if validated_source_indices is not None
+                else idx
+            )
+            record_indices.append(mapped_idx)
 
     if not cleaned_data:
         return {

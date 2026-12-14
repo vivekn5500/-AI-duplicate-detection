@@ -1,6 +1,10 @@
 """CSV and PDF upload validation and parsing helpers for DupDetector AI."""
 
+import csv
 import io
+import warnings
+from dataclasses import dataclass
+
 import fitz
 import pandas as pd
 
@@ -10,6 +14,105 @@ MAX_PDF_PAGES = 100
 MAX_RECORDS = 1000
 
 _ALLOWED_CONTROL_CHARS = {"\t", "\n", "\r"}
+
+
+@dataclass(frozen=True)
+class CsvRowRecord:
+    """Immutable original CSV data row with 0-based/1-based positions and cells."""
+
+    row_index: int
+    record_number: int
+    cells: tuple[str, ...]
+    matching_text: str
+    is_matched: bool
+
+
+@dataclass(frozen=True)
+class CsvDataset:
+    """Immutable original CSV dataset preserved alongside first-column matching records."""
+
+    headers: tuple[str, ...]
+    rows: tuple[CsvRowRecord, ...]
+    records: tuple[str, ...]
+    record_row_indices: tuple[int, ...]
+    delimiter: str = ","
+
+    @property
+    def total_rows(self):
+        return len(self.rows)
+
+    @property
+    def column_count(self):
+        return len(self.headers)
+
+    def row_for_row_index(self, row_index):
+        """Return the original CsvRowRecord for a 0-based CSV data row index."""
+        if (
+            isinstance(row_index, bool)
+            or not isinstance(row_index, int)
+            or not (0 <= row_index < len(self.rows))
+        ):
+            raise IndexError(
+                f"CSV row_index {row_index} out of range (0..{len(self.rows) - 1})."
+            )
+        return self.rows[row_index]
+
+    def row_for_record_position(self, record_pos):
+        """Return the original CsvRowRecord for a 0-based position in `self.records`."""
+        if (
+            isinstance(record_pos, bool)
+            or not isinstance(record_pos, int)
+            or not (0 <= record_pos < len(self.record_row_indices))
+        ):
+            raise IndexError(
+                f"Extracted record position {record_pos} out of range "
+                f"(0..{len(self.record_row_indices) - 1})."
+            )
+        return self.rows[self.record_row_indices[record_pos]]
+
+    def map_analyzed_records(self, record_indices):
+        """Map each analyzed index (0..N-1) to its original CsvRowRecord via record_indices."""
+        mapping = {}
+        for analyzed_idx, row_idx in enumerate(record_indices):
+            if isinstance(row_idx, bool) or not isinstance(row_idx, int):
+                raise TypeError(f"Invalid CSV row index at analyzed position {analyzed_idx}.")
+            mapping[analyzed_idx] = self.row_for_row_index(row_idx)
+        return mapping
+
+    def to_dataframe(self, row_indices=None):
+        """Build a fresh DataFrame preserving exact headers, cells, and row order."""
+        if row_indices is None:
+            selected_rows = self.rows
+        else:
+            selected_rows = tuple(
+                self.row_for_row_index(int(idx) if not isinstance(idx, bool) else idx)
+                for idx in row_indices
+            )
+        data = [list(row.cells) for row in selected_rows]
+        return pd.DataFrame(data, columns=list(self.headers))
+
+    def to_csv_bytes(self, row_indices=None, encoding="utf-8-sig"):
+        """Serialize headers and selected rows cleanly with original delimiter and quoting."""
+        if row_indices is None:
+            selected_rows = self.rows
+        else:
+            selected_rows = tuple(
+                self.row_for_row_index(int(idx) if not isinstance(idx, bool) else idx)
+                for idx in row_indices
+            )
+        buf = io.StringIO(newline="")
+        writer = csv.writer(
+            buf,
+            delimiter=self.delimiter,
+            quotechar='"',
+            doublequote=True,
+            quoting=csv.QUOTE_MINIMAL,
+            lineterminator="\n",
+        )
+        writer.writerow(list(self.headers))
+        for row in selected_rows:
+            writer.writerow(list(row.cells))
+        return buf.getvalue().encode(encoding)
 
 
 class UploadValidationError(ValueError):
@@ -91,12 +194,62 @@ def parse_manual_records(user_input, max_records=MAX_RECORDS):
     return records
 
 
-def parse_csv_bytes(
+def _detect_alternate_delimiter(decoded_text):
+    """Detect a consistent non-comma delimiter only when header and all rows split uniformly."""
+    for candidate in (";", "\t", "|"):
+        try:
+            parsed = [
+                row
+                for row in csv.reader(io.StringIO(decoded_text), delimiter=candidate)
+                if row
+            ]
+        except csv.Error:
+            continue
+        if len(parsed) < 2:
+            continue
+        header_len = len(parsed[0])
+        if header_len > 1 and all(len(row) == header_len for row in parsed[1:]):
+            return candidate
+    return None
+
+
+def _extract_complete_csv_table(decoded_text, df, delimiter):
+    """Extract exact original headers and row cells, preserving duplicate/empty headers and wide rows."""
+    try:
+        csv_rows = [
+            row
+            for row in csv.reader(io.StringIO(decoded_text), delimiter=delimiter)
+            if row
+        ]
+    except csv.Error:
+        csv_rows = []
+
+    if csv_rows and len(csv_rows) - 1 == len(df):
+        raw_headers = list(csv_rows[0])
+        raw_data_rows = [list(row) for row in csv_rows[1:]]
+        max_cols = max([len(raw_headers)] + [len(row) for row in raw_data_rows])
+        if len(raw_headers) < max_cols:
+            raw_headers.extend([""] * (max_cols - len(raw_headers)))
+        normalized_rows = [
+            tuple(row + [""] * (max_cols - len(row))) if len(row) < max_cols else tuple(row)
+            for row in raw_data_rows
+        ]
+        return tuple(raw_headers), normalized_rows
+
+    raw_headers = [str(col) for col in df.columns]
+    normalized_rows = [
+        tuple("" if pd.isna(val) else str(val) for val in row)
+        for row in df.itertuples(index=False, name=None)
+    ]
+    return tuple(raw_headers), normalized_rows
+
+
+def parse_csv_bytes_with_dataset(
     raw_bytes,
     max_bytes=MAX_UPLOAD_SIZE_BYTES,
     max_records=MAX_RECORDS,
 ):
-    """Validate and extract first-column text records from CSV bytes."""
+    """Validate CSV bytes and return an immutable CsvDataset plus first-column matching records."""
     validate_upload_bytes(raw_bytes, "CSV", max_bytes=max_bytes)
 
     if not isinstance(raw_bytes, bytes):
@@ -122,8 +275,18 @@ def parse_csv_bytes(
     if not decoded_text.strip():
         raise UploadValidationError("The uploaded CSV file is empty.")
 
+    if csv.field_size_limit() < max_bytes:
+        csv.field_size_limit(max_bytes)
+
     try:
-        df = pd.read_csv(io.StringIO(decoded_text))
+        with warnings.catch_warnings():
+            warnings.simplefilter("ignore", pd.errors.ParserWarning)
+            df = pd.read_csv(
+                io.StringIO(decoded_text),
+                dtype=str,
+                keep_default_na=False,
+                index_col=False,
+            )
     except pd.errors.EmptyDataError as exc:
         raise UploadValidationError(
             "The uploaded CSV file contains no data or columns."
@@ -138,22 +301,78 @@ def parse_csv_bytes(
     if df.empty:
         raise UploadValidationError("The uploaded CSV file contains no data rows.")
 
+    delimiter = ","
+    if df.shape[1] == 1:
+        detected = _detect_alternate_delimiter(decoded_text)
+        if detected is not None:
+            try:
+                with warnings.catch_warnings():
+                    warnings.simplefilter("ignore", pd.errors.ParserWarning)
+                    alt_df = pd.read_csv(
+                        io.StringIO(decoded_text),
+                        sep=detected,
+                        dtype=str,
+                        keep_default_na=False,
+                        index_col=False,
+                    )
+                if alt_df.shape[1] > 1 and not alt_df.empty:
+                    df = alt_df
+                    delimiter = detected
+            except (pd.errors.EmptyDataError, pd.errors.ParserError, ValueError):
+                pass
+
+    headers, normalized_rows = _extract_complete_csv_table(decoded_text, df, delimiter)
+
+    rows = []
     records = []
-    for value in df.iloc[:, 0].dropna():
-        text = str(value).strip()
-        if not text:
-            continue
-        records.append(text)
-        if len(records) > max_records:
-            raise UploadValidationError(
-                f"CSV file exceeds the {max_records}-record limit."
+    record_row_indices = []
+    for row_idx, cells in enumerate(normalized_rows):
+        first_cell = cells[0] if cells else ""
+        matching_text = first_cell.strip()
+        is_matched = bool(matching_text)
+        rows.append(
+            CsvRowRecord(
+                row_index=row_idx,
+                record_number=row_idx + 1,
+                cells=cells,
+                matching_text=matching_text,
+                is_matched=is_matched,
             )
+        )
+        if is_matched:
+            records.append(matching_text)
+            record_row_indices.append(row_idx)
+            if len(records) > max_records:
+                raise UploadValidationError(
+                    f"CSV file exceeds the {max_records}-record limit."
+                )
+
     if not records:
         raise UploadValidationError(
             "No usable text records were found in the first column of the CSV file."
         )
 
-    return records
+    return CsvDataset(
+        headers=headers,
+        rows=tuple(rows),
+        records=tuple(records),
+        record_row_indices=tuple(record_row_indices),
+        delimiter=delimiter,
+    )
+
+
+def parse_csv_bytes(
+    raw_bytes,
+    max_bytes=MAX_UPLOAD_SIZE_BYTES,
+    max_records=MAX_RECORDS,
+):
+    """Validate and extract first-column text records from CSV bytes."""
+    dataset = parse_csv_bytes_with_dataset(
+        raw_bytes,
+        max_bytes=max_bytes,
+        max_records=max_records,
+    )
+    return list(dataset.records)
 
 
 def parse_pdf_bytes_with_metadata(
