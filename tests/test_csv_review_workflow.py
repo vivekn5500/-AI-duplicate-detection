@@ -429,11 +429,13 @@ class TestLiveAppCsvReviewWorkflow(unittest.TestCase):
                 self.assertIn("All Decisions Complete", md_after_nav)
                 self.assertIn("Resolved: Keep Records #1, #3", md_after_nav)
 
-                # No cleaned CSV download button added in Downloads yet (per T-20B restriction)
+                # Downloads page shows validated CSV exports and reconciliation summary
                 next(b for b in at.button if b.label == "Download Reports").click()
                 at.run()
                 dl_md = "\n".join(m.value for m in at.markdown)
-                self.assertNotIn("Download Cleaned CSV", dl_md)
+                self.assertIn("Cleaned Dataset", dl_md)
+                self.assertIn("Excluded Records", dl_md)
+                self.assertIn("Reconciliation Status:", dl_md)
 
     def test_keep_one_radio_keep_all_not_duplicates_reject_potential_and_real_model_csv(self):
         from model_utils import DEFAULT_MODEL_NAME, ModelLoadError, load_sentence_transformer

@@ -24,6 +24,7 @@ from export_utils import (
     build_duplicate_records_report,
     build_potential_matches_report,
     dataframe_to_csv_bytes,
+    generate_validated_csv_export_bundle,
 )
 from graph_utils import MAX_GRAPH_EDGES, MAX_GRAPH_NODES, select_graph_subgraph
 from html_utils import (
@@ -50,6 +51,7 @@ from review_utils import (
     POTENTIAL_DECISION_CONFIRM,
     POTENTIAL_DECISION_LATER,
     POTENTIAL_DECISION_REJECT,
+    ReconciliationError,
     build_csv_review_plan,
     compute_review_progress,
     create_empty_review_decisions,
@@ -2021,6 +2023,160 @@ def _render_csv_review_workflow(ctx):
                         args=(item.row_index_a, item.row_index_b, crit_key),
                     )
 
+    st.divider()
+    _render_csv_download_results_section(
+        ctx=ctx,
+        review_plan=review_plan,
+        decisions_state=decisions_state,
+        key_prefix="results_dl",
+    )
+
+
+def _render_csv_download_results_section(ctx, review_plan, decisions_state, key_prefix="results_dl"):
+    """Validate record-level reconciliation and render the 8 validated CSV downloads."""
+    render_html("<h3 class='section-heading'>Download Results</h3>")
+    try:
+        bundle = generate_validated_csv_export_bundle(
+            csv_dataset=ctx["csv_dataset"],
+            review_plan=review_plan,
+            decisions_state=decisions_state,
+            total_matches=len(ctx["detailed_pairs"]),
+            threshold=ctx["threshold"],
+            source_name=ctx["source_name"],
+            external_translation_enabled=bool(st.session_state.get("allow_external_translation", False)),
+        )
+    except (ReconciliationError, ValueError) as exc:
+        st.error(
+            f"Export blocked: Record-level reconciliation failed ({exc}). "
+            "No CSV downloads are available until reconciliation succeeds."
+        )
+        return
+
+    rec = bundle.reconciliation
+    render_html(
+        f"""
+        <div class="kpi-container">
+            <div class="kpi-card kpi-card-blue">
+                <div class="kpi-value">{rec.original_count}</div>
+                <div class="kpi-label">Original Records</div>
+                <div class="kpi-subtext">Preserved immutably</div>
+            </div>
+            <div class="kpi-card kpi-card-green">
+                <div class="kpi-value">{rec.retained_count}</div>
+                <div class="kpi-label">Retained Records</div>
+                <div class="kpi-subtext">Included in Cleaned CSV</div>
+            </div>
+            <div class="kpi-card kpi-card-review">
+                <div class="kpi-value">{rec.excluded_count}</div>
+                <div class="kpi-label">Excluded Records</div>
+                <div class="kpi-subtext">Logged with reasons</div>
+            </div>
+            <div class="kpi-card kpi-card-blue">
+                <div class="kpi-value">{rec.unresolved_decisions_count}</div>
+                <div class="kpi-label">Unresolved Decisions</div>
+                <div class="kpi-subtext">Retained safely by default</div>
+            </div>
+        </div>
+        <div class="summary-callout">
+            <strong>Reconciliation Status:</strong> Verified &mdash; Original ({rec.original_count}) = Retained ({rec.retained_count}) + Excluded ({rec.excluded_count}). All 8 CSV exports are validated and ready to download.
+        </div>
+        """
+    )
+
+    csv_exports = [
+        (
+            "Cleaned Dataset",
+            f"{rec.retained_count} retained original row(s) with all columns, headers, and original row order preserved.",
+            bundle.cleaned_csv_bytes,
+            bundle.cleaned_preview_df,
+            "dupdetector_cleaned_dataset.csv",
+            f"{key_prefix}_cleaned",
+        ),
+        (
+            "Excluded Records",
+            f"{rec.excluded_count} excluded row(s) with original record numbers, exclusion reasons, and retained record references.",
+            bundle.excluded_csv_bytes,
+            bundle.excluded_preview_df,
+            "dupdetector_excluded_records.csv",
+            f"{key_prefix}_excluded",
+        ),
+        (
+            "Confirmed Duplicate Groups Report",
+            f"{len(bundle.confirmed_groups_df)} confirmed duplicate group(s) with scores, explanations, and review actions.",
+            bundle.confirmed_groups_bytes,
+            bundle.confirmed_groups_df,
+            "dupdetector_confirmed_duplicate_groups.csv",
+            f"{key_prefix}_groups",
+        ),
+        (
+            "Unique Records Report",
+            f"{len(bundle.unique_records_df)} unique/non-matched row(s) retained by default with all original columns.",
+            bundle.unique_records_bytes,
+            bundle.unique_records_df,
+            "dupdetector_unique_records.csv",
+            f"{key_prefix}_unique",
+        ),
+        (
+            "Potential Matches Report",
+            f"{len(bundle.potential_matches_df)} borderline candidate pair(s) with current review decisions.",
+            bundle.potential_matches_bytes,
+            bundle.potential_matches_df,
+            "dupdetector_potential_matches.csv",
+            f"{key_prefix}_potential",
+        ),
+        (
+            "Critical Differences Report",
+            f"{len(bundle.critical_differences_df)} conflict alert(s) with detected differences and explicit user decisions.",
+            bundle.critical_differences_bytes,
+            bundle.critical_differences_df,
+            "dupdetector_critical_differences.csv",
+            f"{key_prefix}_conflicts",
+        ),
+        (
+            "Review Decision Audit Report",
+            f"Record-level final disposition accounting (RETAINED/EXCLUDED) for all {rec.original_count} original row(s).",
+            bundle.audit_bytes,
+            bundle.audit_df,
+            "dupdetector_review_decision_audit.csv",
+            f"{key_prefix}_audit",
+        ),
+        (
+            "Analysis Summary Report",
+            "Run counts, threshold, reconciliation verification status, and model metadata.",
+            bundle.summary_bytes,
+            bundle.summary_df,
+            "dupdetector_analysis_summary.csv",
+            f"{key_prefix}_summary",
+        ),
+    ]
+
+    for title, desc, csv_bytes, preview_df, filename, btn_key in csv_exports:
+        col_info, col_btn = st.columns([2.2, 0.9], gap="medium", vertical_alignment="center")
+        with col_info:
+            render_html(
+                f"""
+                <div class="export-card" style="margin-bottom:0.4rem;">
+                    <strong style="font-size:0.96rem; color:#0F172A;">{escape_html(title)}</strong>
+                    <p style="margin:3px 0 0 0; font-size:0.84rem; color:#475569;">{escape_html(desc)}</p>
+                </div>
+                """
+            )
+        with col_btn:
+            st.download_button(
+                label=f"Download {title} (CSV)",
+                data=csv_bytes,
+                file_name=filename,
+                mime="text/csv",
+                key=btn_key,
+                width="stretch",
+            )
+        with st.expander(f"Preview {title} ({len(preview_df)} row(s))", expanded=False):
+            st.dataframe(
+                preview_df,
+                width="stretch",
+                height=min(280, max(120, 42 + 35 * len(preview_df))),
+            )
+
 
 def _set_page(page_name):
     """Switch active workspace page cleanly before script execution."""
@@ -2686,98 +2842,117 @@ elif active_page == "Downloads":
                     args=("Find Duplicates",),
                 )
 
-        df_dups = build_duplicate_records_report(
-            ctx["original_data"],
-            ctx["groups"],
-            ctx["detailed_pairs"],
-            ctx["raw_similarity_matrix"],
-            record_indices=ctx["record_indices"],
-            source_name=ctx["source_name"],
-        )
-        df_potential = build_potential_matches_report(
-            ctx["original_data"],
-            ctx["candidate_review_pairs"],
-            ctx["threshold"],
-            record_indices=ctx["record_indices"],
-            source_name=ctx["source_name"],
-        )
-        df_conflicts = build_critical_differences_report(
-            ctx["original_data"],
-            ctx["blocked_review_pairs"],
-            pair_analyses=ctx["pair_analyses"],
-            record_indices=ctx["record_indices"],
-            source_name=ctx["source_name"],
-        )
-        df_summary = build_analysis_summary_report(
-            total_records=len(ctx["original_data"]),
-            total_groups=len(ctx["groups"]),
-            total_matches=len(ctx["detailed_pairs"]),
-            potential_matches_count=len(ctx["candidate_review_pairs"]),
-            critical_differences_count=len(ctx["blocked_review_pairs"]),
-            threshold=ctx["threshold"],
-            source_name=ctx["source_name"],
-            external_translation_enabled=bool(st.session_state["allow_external_translation"]),
-        )
+        if ctx["csv_dataset"] is not None:
+            decisions_state = _get_csv_review_decisions()
+            review_plan = build_csv_review_plan(
+                csv_dataset=ctx["csv_dataset"],
+                record_indices=ctx["record_indices"],
+                groups=ctx["groups"],
+                raw_similarity_matrix=ctx["raw_similarity_matrix"],
+                similarity_matrix=ctx["similarity_matrix"],
+                pair_analyses=ctx["pair_analyses"],
+                candidate_review_pairs=ctx["candidate_review_pairs"],
+                blocked_review_pairs=ctx["blocked_review_pairs"],
+                item_keywords=ctx["item_keywords"],
+            )
+            _render_csv_download_results_section(
+                ctx=ctx,
+                review_plan=review_plan,
+                decisions_state=decisions_state,
+                key_prefix="page_dl",
+            )
+        else:
+            df_dups = build_duplicate_records_report(
+                ctx["original_data"],
+                ctx["groups"],
+                ctx["detailed_pairs"],
+                ctx["raw_similarity_matrix"],
+                record_indices=ctx["record_indices"],
+                source_name=ctx["source_name"],
+            )
+            df_potential = build_potential_matches_report(
+                ctx["original_data"],
+                ctx["candidate_review_pairs"],
+                ctx["threshold"],
+                record_indices=ctx["record_indices"],
+                source_name=ctx["source_name"],
+            )
+            df_conflicts = build_critical_differences_report(
+                ctx["original_data"],
+                ctx["blocked_review_pairs"],
+                pair_analyses=ctx["pair_analyses"],
+                record_indices=ctx["record_indices"],
+                source_name=ctx["source_name"],
+            )
+            df_summary = build_analysis_summary_report(
+                total_records=len(ctx["original_data"]),
+                total_groups=len(ctx["groups"]),
+                total_matches=len(ctx["detailed_pairs"]),
+                potential_matches_count=len(ctx["candidate_review_pairs"]),
+                critical_differences_count=len(ctx["blocked_review_pairs"]),
+                threshold=ctx["threshold"],
+                source_name=ctx["source_name"],
+                external_translation_enabled=bool(st.session_state["allow_external_translation"]),
+            )
 
-        st.info(
-            "Safe Export Policy: These CSV exports are read-only audit reports. DupDetector AI never removes records, "
-            "merges clusters, or overwrites conflicting facts automatically. Automated cleaned-dataset generation with "
-            "user-approved retention rules is planned for T-20."
-        )
+            st.info(
+                "Safe Export Policy: These CSV exports are read-only audit reports. DupDetector AI never removes records, "
+                "merges clusters, or overwrites conflicting facts automatically."
+            )
 
-        exports = [
-            (
-                "Duplicate Records Report",
-                f"{len(df_dups)} confirmed duplicate pair(s) with group assignments and original line numbers.",
-                df_dups,
-                "dupdetector_duplicate_records.csv",
-                "dl_duplicates",
-            ),
-            (
-                "Potential Matches Report",
-                f"{len(df_potential)} human-review candidate pair(s) (never auto-grouped).",
-                df_potential,
-                "dupdetector_potential_matches.csv",
-                "dl_potential",
-            ),
-            (
-                "Critical Differences Report",
-                f"{len(df_conflicts)} high-similarity conflict alert(s) blocked from duplicate grouping.",
-                df_conflicts,
-                "dupdetector_critical_differences.csv",
-                "dl_conflicts",
-            ),
-            (
-                "Analysis Summary",
-                "High-level counts, sensitivity threshold, source metadata, and data-integrity policy.",
-                df_summary,
-                "dupdetector_analysis_summary.csv",
-                "dl_summary",
-            ),
-        ]
+            exports = [
+                (
+                    "Duplicate Records Report",
+                    f"{len(df_dups)} confirmed duplicate pair(s) with group assignments and original line numbers.",
+                    df_dups,
+                    "dupdetector_duplicate_records.csv",
+                    "dl_duplicates",
+                ),
+                (
+                    "Potential Matches Report",
+                    f"{len(df_potential)} human-review candidate pair(s) (never auto-grouped).",
+                    df_potential,
+                    "dupdetector_potential_matches.csv",
+                    "dl_potential",
+                ),
+                (
+                    "Critical Differences Report",
+                    f"{len(df_conflicts)} high-similarity conflict alert(s) blocked from duplicate grouping.",
+                    df_conflicts,
+                    "dupdetector_critical_differences.csv",
+                    "dl_conflicts",
+                ),
+                (
+                    "Analysis Summary",
+                    "High-level counts, sensitivity threshold, source metadata, and data-integrity policy.",
+                    df_summary,
+                    "dupdetector_analysis_summary.csv",
+                    "dl_summary",
+                ),
+            ]
 
-        for title, desc, df_report, filename, btn_key in exports:
-            col_info, col_btn = st.columns([2.2, 0.9], gap="medium", vertical_alignment="center")
-            with col_info:
-                render_html(
-                    f"""
-                    <div class="export-card" style="margin-bottom:0.4rem;">
-                        <strong style="font-size:0.98rem; color:#0F172A;">{title}</strong>
-                        <p style="margin:3px 0 0 0; font-size:0.84rem; color:#475569;">{desc}</p>
-                    </div>
-                    """
-                )
-            with col_btn:
-                st.download_button(
-                    label=f"Download {title} (CSV)",
-                    data=dataframe_to_csv_bytes(df_report),
-                    file_name=filename,
-                    mime="text/csv",
-                    key=btn_key,
-                    width="stretch",
-                )
-            with st.expander(f"Preview {title} ({len(df_report)} row(s))", expanded=False):
-                st.dataframe(df_report, width="stretch", height=min(280, max(120, 42 + 35 * len(df_report))))
+            for title, desc, df_report, filename, btn_key in exports:
+                col_info, col_btn = st.columns([2.2, 0.9], gap="medium", vertical_alignment="center")
+                with col_info:
+                    render_html(
+                        f"""
+                        <div class="export-card" style="margin-bottom:0.4rem;">
+                            <strong style="font-size:0.98rem; color:#0F172A;">{title}</strong>
+                            <p style="margin:3px 0 0 0; font-size:0.84rem; color:#475569;">{desc}</p>
+                        </div>
+                        """
+                    )
+                with col_btn:
+                    st.download_button(
+                        label=f"Download {title} (CSV)",
+                        data=dataframe_to_csv_bytes(df_report),
+                        file_name=filename,
+                        mime="text/csv",
+                        key=btn_key,
+                        width="stretch",
+                    )
+                with st.expander(f"Preview {title} ({len(df_report)} row(s))", expanded=False):
+                    st.dataframe(df_report, width="stretch", height=min(280, max(120, 42 + 35 * len(df_report))))
 
 
 elif active_page == "Advanced Analysis":
