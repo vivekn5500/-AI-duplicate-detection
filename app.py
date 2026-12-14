@@ -909,6 +909,21 @@ st.markdown("""
         border: 1px solid #FDE68A;
         color: #78350F;
     }
+    .conflict-alert-box {
+        background: #FEF2F2;
+        border: 1px solid #FECACA;
+        border-left: 4px solid #B91C1C;
+        border-radius: 8px;
+        padding: 0.75rem 0.95rem;
+        margin-bottom: 0.75rem;
+        font-size: 0.86rem;
+        color: #1E293B;
+        line-height: 1.5;
+    }
+    .conflict-item-title {
+        color: #991B1B;
+        font-weight: 600;
+    }
     @media (max-width: 768px) {
         .overview-grid {
             grid-template-columns: repeat(2, 1fr);
@@ -1857,39 +1872,88 @@ def _build_group_match_explanation(grp, headers, differing_cols):
     return plain_summary, all_signals, diff_col_names, technical_lines
 
 
-def _render_group_decision_feedback(decision, grp, row_number_by_idx, resolved):
-    """Render concise decision feedback without implying permanent deletion."""
-    action = decision["action"]
-    kept_indices = tuple(decision["kept_row_indices"])
-    all_indices = tuple(row.row_index for row in grp.rows)
+_SIGNAL_EXPLANATION_MAP = {
+    "identifier_difference": (
+        "Different identifiers",
+        "Different IDs or reference numbers often indicate separate transactions or accounts.",
+    ),
+    "date_difference": (
+        "Different dates",
+        "Different dates or time periods may refer to distinct events, filings, or renewals.",
+    ),
+    "numeric_difference": (
+        "Different numbers or amounts",
+        "Different amounts or quantities can represent separate invoices, payments, or line items.",
+    ),
+    "entity_difference": (
+        "Different names or entities",
+        "Different people, organizations, or named entities suggest distinct records.",
+    ),
+    "negation_polarity_difference": (
+        "Opposite meaning or negation",
+        "A negation or status difference reverses the meaning between these records.",
+    ),
+    "relationship_role_difference": (
+        "Different actors or roles",
+        "Parties appear in different roles or directions between the two records.",
+    ),
+    "event_order_difference": (
+        "Different event order",
+        "The sequence of described events differs between the two records.",
+    ),
+}
 
-    if not resolved:
-        msg = (
-            "No decision saved yet. All records in this group remain retained by default "
-            "unless you choose to exclude duplicates."
+
+def _describe_critical_signals(item):
+    """Build plain-language conflict items and technical breakdown from real detected signals."""
+    conflict_bullets = []
+    tech_lines = []
+    for sig in item.detected_signals:
+        sig_type = str(sig.get("signal_type", "difference"))
+        det_a = str(sig.get("detail_a", "")).strip()
+        det_b = str(sig.get("detail_b", "")).strip()
+        raw_expl = str(sig.get("explanation", "")).strip()
+
+        label, default_why = _SIGNAL_EXPLANATION_MAP.get(
+            sig_type,
+            ("Important difference", "Key details differ between these otherwise similar records."),
         )
-        if action in (GROUP_ACTION_KEEP_ONE, GROUP_ACTION_KEEP_MULTIPLE):
-            msg = (
-                "Selection incomplete &mdash; choose which record(s) to keep above to save this decision. "
-                "Until then, all records remain retained by default."
+        values_part = f"{det_a} vs {det_b}" if (det_a or det_b) else ""
+        why_text = raw_expl if raw_expl else default_why
+        conflict_bullets.append((label, values_part, why_text))
+        tech_lines.append(
+            f"{sig_type}: {det_a} != {det_b}" if (det_a or det_b) else sig_type
+        )
+
+    if not conflict_bullets:
+        fallback_reason = " | ".join(item.risk_flags) if item.risk_flags else "Conflicting key details detected"
+        conflict_bullets.append(
+            (
+                "Detected conflict",
+                fallback_reason,
+                "Important differences prevent these records from being combined safely without review.",
             )
+        )
+        tech_lines.append(fallback_reason)
+
+    return conflict_bullets, tech_lines
+
+
+def _render_decision_feedback_box(
+    resolved,
+    action_label="",
+    retained_nums="",
+    excluded_nums="",
+    pending_message="",
+):
+    """Render shared concise decision feedback without implying permanent deletion."""
+    if not resolved:
         render_html(
-            f'<div class="decision-feedback-box decision-feedback-pending">{msg}</div>'
+            f'<div class="decision-feedback-box decision-feedback-pending">{escape_html(pending_message)}</div>'
         )
         return
 
-    retained_nums = ", ".join(f"#{row_number_by_idx[idx]}" for idx in kept_indices)
-    excluded_indices = [idx for idx in all_indices if idx not in kept_indices]
-    excluded_nums = ", ".join(f"#{row_number_by_idx[idx]}" for idx in excluded_indices)
-
-    action_text_map = {
-        GROUP_ACTION_KEEP_ONE: "Keep one record",
-        GROUP_ACTION_KEEP_MULTIPLE: "Keep multiple records",
-        GROUP_ACTION_KEEP_ALL: "Keep all records",
-        GROUP_ACTION_NOT_DUPLICATES: "These are not duplicates",
-    }
-    action_label = action_text_map.get(action, action)
-    if excluded_indices:
+    if excluded_nums:
         exclusion_line = (
             f"<div><strong>Listed as excluded:</strong> Records {escape_html(excluded_nums)} "
             f"(not permanently deleted &mdash; preserved in the Excluded Records report).</div>"
@@ -1906,6 +1970,42 @@ def _render_group_decision_feedback(decision, grp, row_number_by_idx, resolved):
             <div style="margin-top:0.2rem; font-size:0.78rem; opacity:0.9;">You can change this decision at any time before final export.</div>
         </div>
         """
+    )
+
+
+def _render_group_decision_feedback(decision, grp, row_number_by_idx, resolved):
+    """Render concise decision feedback for a confirmed duplicate group."""
+    action = decision["action"]
+    kept_indices = tuple(decision["kept_row_indices"])
+    all_indices = tuple(row.row_index for row in grp.rows)
+
+    if not resolved:
+        msg = (
+            "No decision saved yet. All records in this group remain retained by default "
+            "unless you choose to exclude duplicates."
+        )
+        if action in (GROUP_ACTION_KEEP_ONE, GROUP_ACTION_KEEP_MULTIPLE):
+            msg = (
+                "Selection incomplete — choose which record(s) to keep above to save this decision. "
+                "Until then, all records remain retained by default."
+            )
+        _render_decision_feedback_box(resolved=False, pending_message=msg)
+        return
+
+    retained_nums = ", ".join(f"#{row_number_by_idx[idx]}" for idx in kept_indices)
+    excluded_indices = [idx for idx in all_indices if idx not in kept_indices]
+    excluded_nums = ", ".join(f"#{row_number_by_idx[idx]}" for idx in excluded_indices)
+    action_text_map = {
+        GROUP_ACTION_KEEP_ONE: "Keep one record",
+        GROUP_ACTION_KEEP_MULTIPLE: "Keep multiple records",
+        GROUP_ACTION_KEEP_ALL: "Keep all records",
+        GROUP_ACTION_NOT_DUPLICATES: "These are not duplicates",
+    }
+    _render_decision_feedback_box(
+        resolved=True,
+        action_label=action_text_map.get(action, action),
+        retained_nums=retained_nums,
+        excluded_nums=excluded_nums,
     )
 
 
@@ -2342,7 +2442,7 @@ def _render_csv_review_workflow(ctx):
     with tab_potential:
         render_html("<h3 class='section-heading'>Potential Matches</h3>")
         render_html(
-            "<p class='section-desc'>Records that look similar but need your confirmation.</p>"
+            "<p class='section-desc'>Records that look similar but need your confirmation. Unresolved and rejected pairs keep all records retained safely.</p>"
         )
         if not review_plan.potential_matches:
             st.info("No borderline potential matches requiring review were detected.")
@@ -2352,7 +2452,33 @@ def _render_csv_review_workflow(ctx):
                 POTENTIAL_DECISION_CONFIRM: "Confirm as duplicates",
                 POTENTIAL_DECISION_REJECT: "Reject the match",
             }
+            pot_descriptions = {
+                POTENTIAL_DECISION_LATER: "No decision saved yet. Both records stay retained and ungrouped.",
+                POTENTIAL_DECISION_CONFIRM: "Confirm that these represent the same item, then choose which record to keep.",
+                POTENTIAL_DECISION_REJECT: "Treat these as distinct records and keep both.",
+            }
             pot_options = list(pot_labels.keys())
+            first_pending_pot = next(
+                (
+                    item.review_number
+                    for item in review_plan.potential_matches
+                    if not is_potential_match_resolved(
+                        get_potential_match_decision(
+                            decisions_state,
+                            item.row_index_a,
+                            item.row_index_b,
+                        )
+                    )
+                ),
+                review_plan.potential_matches[0].review_number,
+            )
+
+            if len(review_plan.potential_matches) > 1:
+                st.caption(
+                    f"Showing {len(review_plan.potential_matches)} potential matches. "
+                    "Review one pair at a time to confirm or reject the match."
+                )
+
             for item in review_plan.potential_matches:
                 pot_dec = get_potential_match_decision(
                     decisions_state,
@@ -2376,32 +2502,108 @@ def _render_csv_review_workflow(ctx):
                     else:
                         st.session_state[pot_keep_key] = "undecided"
 
-                badge_cls = "badge-high" if pot_resolved else "badge-review"
+                kept_indices_p = pot_dec["kept_row_indices"]
                 if pot_dec["decision"] == POTENTIAL_DECISION_CONFIRM:
-                    badge_txt = "Confirmed as Duplicates"
+                    if kept_indices_p == (item.row_index_a,):
+                        badge_txt = f"Resolved: Keep Record #{item.row_a.record_number}"
+                    elif kept_indices_p == (item.row_index_b,):
+                        badge_txt = f"Resolved: Keep Record #{item.row_b.record_number}"
+                    elif kept_indices_p == (item.row_index_a, item.row_index_b):
+                        badge_txt = "Confirmed: Keep Both Records"
+                    else:
+                        badge_txt = "Confirmed — Choose Record to Keep"
+                    badge_cls = "badge-high"
                 elif pot_dec["decision"] == POTENTIAL_DECISION_REJECT:
                     badge_txt = "Rejected (Not Duplicates)"
+                    badge_cls = "badge-high"
                 else:
-                    badge_txt = "Left for Later (Not Auto-Grouped)"
+                    badge_txt = "Decision pending"
+                    badge_cls = "badge-review"
 
-                with st.container(border=True):
+                pot_sim_label = f"{item.hybrid_score:.0%} similarity"
+                expander_title = (
+                    f"Potential Match #{item.review_number} · Records #{item.row_a.record_number} & #{item.row_b.record_number} "
+                    f"· {badge_txt} · {pot_sim_label}"
+                )
+
+                with st.expander(
+                    expander_title,
+                    expanded=(item.review_number == first_pending_pot),
+                ):
                     render_html(
                         f"""
-                        <div class="match-header" style="margin-bottom:0.5rem;">
-                            <strong style="font-size:0.96rem; color:#0F172A;">Potential Match #{item.review_number}: Record #{item.row_a.record_number} &harr; Record #{item.row_b.record_number}</strong>
+                        <div class="group-meta-bar">
+                            <div>
+                                <strong style="font-size:0.98rem; color:#0F172A;">Potential Match #{item.review_number}: Record #{item.row_a.record_number} &harr; Record #{item.row_b.record_number}</strong>
+                                <div class="group-meta-sub">{escape_html(pot_sim_label)}</div>
+                            </div>
                             <span class="match-badge {badge_cls}">{escape_html(badge_txt)}</span>
-                        </div>
-                        <div style="font-size:0.84rem; color:#334155; margin-bottom:0.5rem;">
-                            <strong>Hybrid Score:</strong> {item.hybrid_score:.3f} &middot;
-                            <strong>Semantic Similarity:</strong> {item.semantic_score:.3f} &middot;
-                            <strong>Why flagged:</strong> {escape_html(item.reason)}
                         </div>
                         """
                     )
+
+                    pot_diff_cols = _compute_group_differing_columns(
+                        [item.row_a, item.row_b],
+                        csv_dataset.column_count,
+                    )
+                    pot_diff_names = [
+                        (
+                            csv_dataset.headers[c]
+                            if c < len(csv_dataset.headers) and csv_dataset.headers[c].strip()
+                            else f"Column {c + 1}"
+                        )
+                        for c in sorted(pot_diff_cols)
+                    ]
+                    pot_diff_html = (
+                        f'<div style="margin-top:0.25rem; color:#475569;"><strong>Differing columns:</strong> {escape_html(", ".join(pot_diff_names))}</div>'
+                        if pot_diff_names
+                        else '<div style="margin-top:0.25rem; color:#475569;">All columns across these records have matching values.</div>'
+                    )
+                    render_html(
+                        f"""
+                        <div class="match-why-box">
+                            <div><strong>Why this pair needs review:</strong> {escape_html(item.reason)}</div>
+                            {pot_diff_html}
+                            <details class="tech-details">
+                                <summary>Technical match details</summary>
+                                <div class="tech-details-body">
+                                    Hybrid Score {item.hybrid_score:.3f} &middot; Cosine Similarity {item.semantic_score:.3f}
+                                </div>
+                            </details>
+                        </div>
+                        """
+                    )
+
+                    def _pot_row_status(row, _dec=pot_dec, _item=item):
+                        d = _dec["decision"]
+                        kept = _dec["kept_row_indices"]
+                        if d == POTENTIAL_DECISION_REJECT:
+                            return "Retained (Rejected)", "badge-high"
+                        if d == POTENTIAL_DECISION_CONFIRM:
+                            if not kept:
+                                return "Choose to retain", "badge-review"
+                            if row.row_index in kept:
+                                return "Selected to retain", "badge-high"
+                            return "Excluded", "badge-low"
+                        return "Decision pending", "badge-review"
+
+                    def _pot_is_retained(row, _dec=pot_dec):
+                        d = _dec["decision"]
+                        kept = _dec["kept_row_indices"]
+                        if d == POTENTIAL_DECISION_REJECT:
+                            return True
+                        if d == POTENTIAL_DECISION_CONFIRM and kept:
+                            return row.row_index in kept
+                        return False
+
                     _render_csv_side_by_side_rows(
                         [item.row_a, item.row_b],
                         csv_dataset.headers,
+                        row_status_fn=_pot_row_status,
+                        differing_col_indices=pot_diff_cols,
+                        is_retained_fn=_pot_is_retained,
                     )
+
                     st.radio(
                         f"Decision for Potential Match #{item.review_number}",
                         options=pot_options,
@@ -2411,12 +2613,17 @@ def _render_csv_review_workflow(ctx):
                         on_change=_on_csv_potential_change,
                         args=(item.row_index_a, item.row_index_b, pot_key, pot_keep_key),
                     )
-                    if st.session_state.get(pot_key, pot_dec["decision"]) == POTENTIAL_DECISION_CONFIRM:
+                    selected_pot = st.session_state.get(pot_key, pot_dec["decision"])
+                    render_html(
+                        f'<div class="decision-help-text">{escape_html(pot_descriptions.get(selected_pot, ""))}</div>'
+                    )
+
+                    if selected_pot == POTENTIAL_DECISION_CONFIRM:
                         keep_labels = {
-                            "undecided": "Decide which record to keep later (both retained)",
-                            "keep_a": f"Keep Record #{item.row_a.record_number} only",
-                            "keep_b": f"Keep Record #{item.row_b.record_number} only",
-                            "keep_both": "Keep both records",
+                            "undecided": "Not chosen yet (both remain retained)",
+                            "keep_a": f"Confirm as duplicates and keep Record #{item.row_a.record_number}",
+                            "keep_b": f"Confirm as duplicates and keep Record #{item.row_b.record_number}",
+                            "keep_both": "Confirm match and keep both records",
                         }
                         st.radio(
                             f"Which record to keep for Potential Match #{item.review_number}",
@@ -2428,14 +2635,81 @@ def _render_csv_review_workflow(ctx):
                             args=(item.row_index_a, item.row_index_b, pot_key, pot_keep_key),
                         )
 
+                    if pot_dec["decision"] == POTENTIAL_DECISION_REJECT:
+                        _render_decision_feedback_box(
+                            resolved=True,
+                            action_label="Reject the match",
+                            retained_nums=f"#{item.row_a.record_number}, #{item.row_b.record_number}",
+                            excluded_nums="",
+                        )
+                    elif pot_dec["decision"] == POTENTIAL_DECISION_CONFIRM:
+                        if kept_indices_p == (item.row_index_a,):
+                            _render_decision_feedback_box(
+                                resolved=True,
+                                action_label=f"Confirm as duplicates — keep Record #{item.row_a.record_number}",
+                                retained_nums=f"#{item.row_a.record_number}",
+                                excluded_nums=f"#{item.row_b.record_number}",
+                            )
+                        elif kept_indices_p == (item.row_index_b,):
+                            _render_decision_feedback_box(
+                                resolved=True,
+                                action_label=f"Confirm as duplicates — keep Record #{item.row_b.record_number}",
+                                retained_nums=f"#{item.row_b.record_number}",
+                                excluded_nums=f"#{item.row_a.record_number}",
+                            )
+                        elif kept_indices_p == (item.row_index_a, item.row_index_b):
+                            _render_decision_feedback_box(
+                                resolved=True,
+                                action_label="Confirm match and keep both records",
+                                retained_nums=f"#{item.row_a.record_number}, #{item.row_b.record_number}",
+                                excluded_nums="",
+                            )
+                        else:
+                            _render_decision_feedback_box(
+                                resolved=False,
+                                pending_message=(
+                                    "Confirmed as duplicates, but no record selected to retain yet — "
+                                    "choose which record to keep above. Both records remain safely retained meanwhile."
+                                ),
+                            )
+                    else:
+                        _render_decision_feedback_box(
+                            resolved=False,
+                            pending_message=(
+                                "Left for later — no record has been grouped or excluded. "
+                                "Both records remain retained unless you reject or confirm with an explicit retention choice."
+                            ),
+                        )
+
     with tab_critical:
         render_html("<h3 class='section-heading'>Critical Differences</h3>")
         render_html(
-            "<p class='section-desc'>Similar records with important differences that need careful review.</p>"
+            "<p class='section-desc'>Similar records with important differences that need careful review. Both records are kept separately unless you explicitly choose one to retain.</p>"
         )
         if not review_plan.critical_differences:
             st.success("No critical factual conflicts were flagged across similar records.")
         else:
+            first_pending_crit = next(
+                (
+                    item.alert_number
+                    for item in review_plan.critical_differences
+                    if not is_critical_difference_resolved(
+                        get_critical_difference_decision(
+                            decisions_state,
+                            item.row_index_a,
+                            item.row_index_b,
+                        )
+                    )
+                ),
+                review_plan.critical_differences[0].alert_number,
+            )
+
+            if len(review_plan.critical_differences) > 1:
+                st.caption(
+                    f"Showing {len(review_plan.critical_differences)} critical difference alerts. "
+                    "Review one alert at a time to decide whether both records should stay separate."
+                )
+
             for item in review_plan.critical_differences:
                 crit_dec = get_critical_difference_decision(
                     decisions_state,
@@ -2448,52 +2722,109 @@ def _render_csv_review_workflow(ctx):
                     st.session_state[crit_key] = crit_dec["decision"]
 
                 crit_labels = {
-                    CRITICAL_DECISION_PENDING: "Not decided yet (requires explicit decision)",
-                    CRITICAL_DECISION_KEEP_BOTH: "Keep both records separate",
-                    CRITICAL_DECISION_KEEP_A: f"Treat as duplicates — keep Record #{item.row_a.record_number} only",
-                    CRITICAL_DECISION_KEEP_B: f"Treat as duplicates — keep Record #{item.row_b.record_number} only",
+                    CRITICAL_DECISION_PENDING: "Not decided yet (keep both for now)",
+                    CRITICAL_DECISION_KEEP_BOTH: "Keep both records separately",
+                    CRITICAL_DECISION_KEEP_A: f"Treat as duplicates — keep Record #{item.row_a.record_number}",
+                    CRITICAL_DECISION_KEEP_B: f"Treat as duplicates — keep Record #{item.row_b.record_number}",
+                }
+                crit_descriptions = {
+                    CRITICAL_DECISION_PENDING: "No decision saved yet. Both records stay retained separately.",
+                    CRITICAL_DECISION_KEEP_BOTH: "Keep both records separately as distinct entries.",
+                    CRITICAL_DECISION_KEEP_A: f"Retain Record #{item.row_a.record_number} and list Record #{item.row_b.record_number} as excluded.",
+                    CRITICAL_DECISION_KEEP_B: f"Retain Record #{item.row_b.record_number} and list Record #{item.row_a.record_number} as excluded.",
                 }
                 crit_options = list(crit_labels.keys())
 
-                conflict_parts = []
-                for sig in item.detected_signals:
-                    conflict_parts.append(
-                        f"{sig.get('signal_type', 'difference')}: "
-                        f"{sig.get('detail_a', '')} != {sig.get('detail_b', '')}"
-                    )
-                conflict_summary = "; ".join(conflict_parts) if conflict_parts else "Factual conflict detected"
+                conflict_bullets, signal_tech_lines = _describe_critical_signals(item)
                 risk_summary = " | ".join(item.risk_flags) if item.risk_flags else "Protected from automatic merge"
 
                 badge_cls = "badge-high" if crit_resolved else "badge-danger"
                 badge_txt = (
                     crit_labels[crit_dec["decision"]]
                     if crit_resolved
-                    else "Protected — Explicit Decision Required"
+                    else "Decision pending — Kept separate"
+                )
+                crit_sim_label = f"{item.hybrid_score:.0%} text similarity"
+                expander_title = (
+                    f"Critical Difference #{item.alert_number} · Records #{item.row_a.record_number} & #{item.row_b.record_number} "
+                    f"· {badge_txt} · {crit_sim_label}"
                 )
 
-                with st.container(border=True):
+                with st.expander(
+                    expander_title,
+                    expanded=(item.alert_number == first_pending_crit),
+                ):
                     render_html(
                         f"""
-                        <div class="match-header" style="margin-bottom:0.5rem;">
-                            <strong style="font-size:0.96rem; color:#0F172A;">Critical Difference #{item.alert_number}: Record #{item.row_a.record_number} &harr; Record #{item.row_b.record_number}</strong>
+                        <div class="group-meta-bar">
+                            <div>
+                                <strong style="font-size:0.98rem; color:#0F172A;">Critical Difference #{item.alert_number}: Record #{item.row_a.record_number} &harr; Record #{item.row_b.record_number}</strong>
+                                <div class="group-meta-sub">{escape_html(crit_sim_label)}</div>
+                            </div>
                             <span class="match-badge {badge_cls}">{escape_html(badge_txt)}</span>
-                        </div>
-                        <div style="font-size:0.84rem; color:#334155; margin-bottom:0.35rem;">
-                            <strong>Hybrid Score:</strong> {item.hybrid_score:.2f} &middot;
-                            <strong>Semantic Similarity:</strong> {item.semantic_score:.2f}
-                        </div>
-                        <div style="font-size:0.84rem; color:#B91C1C; margin-bottom:0.25rem;">
-                            <strong>Conflicting Values:</strong> {escape_html(conflict_summary)}
-                        </div>
-                        <div style="font-size:0.82rem; color:#64748B; margin-bottom:0.5rem;">
-                            <strong>Risk Details:</strong> {escape_html(risk_summary)}
                         </div>
                         """
                     )
+
+                    bullets_html = "".join(
+                        (
+                            f'<div style="margin-top:0.25rem;">'
+                            f'<span class="conflict-item-title">{escape_html(lbl)}</span>'
+                            f'{f" ({escape_html(vals)})" if vals else ""}: '
+                            f'{escape_html(why)}'
+                            f'</div>'
+                        )
+                        for lbl, vals, why in conflict_bullets
+                    )
+                    tech_conflict_html = "<br/>".join(escape_html(t) for t in signal_tech_lines)
+                    render_html(
+                        f"""
+                        <div class="conflict-alert-box">
+                            <div><strong>Important difference detected between similar records:</strong></div>
+                            {bullets_html}
+                            <details class="tech-details">
+                                <summary>Technical conflict details</summary>
+                                <div class="tech-details-body">
+                                    <div>Hybrid Score {item.hybrid_score:.2f} &middot; Cosine Similarity {item.semantic_score:.2f}</div>
+                                    <div>Signals: {tech_conflict_html}</div>
+                                    <div>Risk flags: {escape_html(risk_summary)}</div>
+                                </div>
+                            </details>
+                        </div>
+                        """
+                    )
+
+                    crit_diff_cols = _compute_group_differing_columns(
+                        [item.row_a, item.row_b],
+                        csv_dataset.column_count,
+                    )
+
+                    def _crit_row_status(row, _dec=crit_dec):
+                        d = _dec["decision"]
+                        if d == CRITICAL_DECISION_KEEP_BOTH:
+                            return "Kept separately", "badge-high"
+                        if d in (CRITICAL_DECISION_KEEP_A, CRITICAL_DECISION_KEEP_B):
+                            if row.row_index in _dec["kept_row_indices"]:
+                                return "Selected to retain", "badge-high"
+                            return "Excluded", "badge-low"
+                        return "Decision pending", "badge-danger"
+
+                    def _crit_is_retained(row, _dec=crit_dec):
+                        d = _dec["decision"]
+                        if d == CRITICAL_DECISION_KEEP_BOTH:
+                            return True
+                        if d in (CRITICAL_DECISION_KEEP_A, CRITICAL_DECISION_KEEP_B):
+                            return row.row_index in _dec["kept_row_indices"]
+                        return False
+
                     _render_csv_side_by_side_rows(
                         [item.row_a, item.row_b],
                         csv_dataset.headers,
+                        row_status_fn=_crit_row_status,
+                        differing_col_indices=crit_diff_cols,
+                        is_retained_fn=_crit_is_retained,
                     )
+
                     st.radio(
                         f"Explicit decision for Critical Difference #{item.alert_number}",
                         options=crit_options,
@@ -2503,6 +2834,41 @@ def _render_csv_review_workflow(ctx):
                         on_change=_on_csv_critical_change,
                         args=(item.row_index_a, item.row_index_b, crit_key),
                     )
+                    selected_crit = st.session_state.get(crit_key, crit_dec["decision"])
+                    render_html(
+                        f'<div class="decision-help-text">{escape_html(crit_descriptions.get(selected_crit, ""))}</div>'
+                    )
+
+                    d_crit = crit_dec["decision"]
+                    if d_crit == CRITICAL_DECISION_KEEP_BOTH:
+                        _render_decision_feedback_box(
+                            resolved=True,
+                            action_label="Keep both records separately",
+                            retained_nums=f"#{item.row_a.record_number}, #{item.row_b.record_number}",
+                            excluded_nums="",
+                        )
+                    elif d_crit == CRITICAL_DECISION_KEEP_A:
+                        _render_decision_feedback_box(
+                            resolved=True,
+                            action_label=f"Treat as duplicates — keep Record #{item.row_a.record_number}",
+                            retained_nums=f"#{item.row_a.record_number}",
+                            excluded_nums=f"#{item.row_b.record_number}",
+                        )
+                    elif d_crit == CRITICAL_DECISION_KEEP_B:
+                        _render_decision_feedback_box(
+                            resolved=True,
+                            action_label=f"Treat as duplicates — keep Record #{item.row_b.record_number}",
+                            retained_nums=f"#{item.row_b.record_number}",
+                            excluded_nums=f"#{item.row_a.record_number}",
+                        )
+                    else:
+                        _render_decision_feedback_box(
+                            resolved=False,
+                            pending_message=(
+                                "No decision saved yet — both records remain safely retained separately "
+                                "until you explicitly choose an action."
+                            ),
+                        )
 
     with tab_downloads:
         _render_csv_download_results_section(
