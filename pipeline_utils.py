@@ -6,6 +6,12 @@ import numbers
 import networkx as nx
 import numpy as np
 
+from hybrid_matching import (
+    HybridMatchingError,
+    compare_record_features,
+    extract_record_features,
+    score_pair_comparison,
+)
 from translation_utils import (
     STATUS_TRANSLATED,
     TranslationResult,
@@ -117,7 +123,48 @@ def extract_threshold_pairs(similarity_matrix, threshold, record_count=None):
             score = float(sim_array[i, j])
             if score >= threshold_val:
                 pairs.append((i, j, score))
+    pairs.sort(key=lambda pair: (pair[0], pair[1]))
     return pairs
+
+
+def extract_conflict_review_pairs(
+    similarity_matrix,
+    hybrid_matrix,
+    pair_analyses,
+    threshold,
+    record_count=None,
+):
+    """Return pairs meeting semantic threshold but blocked below threshold by critical conflicts."""
+    sem_array, threshold_val, n = _validate_threshold_and_matrix(
+        similarity_matrix,
+        threshold,
+        record_count=record_count,
+    )
+    if hybrid_matrix is None:
+        return []
+    hyb_array, _, _ = _validate_threshold_and_matrix(
+        hybrid_matrix,
+        threshold_val,
+        record_count=n,
+    )
+    analyses = pair_analyses or {}
+    blocked = []
+    for i in range(n):
+        for j in range(i + 1, n):
+            sem_score = float(sem_array[i, j])
+            hyb_score = float(hyb_array[i, j])
+            if sem_score >= threshold_val and hyb_score < threshold_val:
+                blocked.append(
+                    {
+                        "i": i,
+                        "j": j,
+                        "semantic_score": sem_score,
+                        "hybrid_score": hyb_score,
+                        "analysis": analyses.get((i, j), {}),
+                    }
+                )
+    blocked.sort(key=lambda item: (-item["semantic_score"], item["i"], item["j"]))
+    return blocked
 
 
 def compute_connected_clusters(
@@ -316,6 +363,85 @@ def _extract_keywords_safely(cleaned_data, keyword_fn):
     return item_keywords
 
 
+def _compute_hybrid_analysis(similarity_matrix, eval_texts, cleaned_data):
+    """Apply hybrid critical-difference matching across upper-triangle pairs."""
+    n = len(cleaned_data)
+    hybrid_matrix = np.array(similarity_matrix, dtype=float, copy=True)
+    pair_analyses = {}
+    if n < 2:
+        return hybrid_matrix, pair_analyses
+
+    try:
+        feat_cache = {}
+        record_features = []
+        for text in eval_texts:
+            if text not in feat_cache:
+                feat_cache[text] = extract_record_features(text)
+            record_features.append(feat_cache[text])
+
+        diff_cache = {}
+        for i in range(n):
+            text_i = eval_texts[i]
+            clean_i = cleaned_data[i]
+            feat_i = record_features[i]
+            for j in range(i + 1, n):
+                sem_score = float(similarity_matrix[i][j])
+                if clean_i == cleaned_data[j]:
+                    res = score_pair_comparison(
+                        (),
+                        (),
+                        sem_score,
+                        is_cleaned_identical=True,
+                    )
+                else:
+                    text_j = eval_texts[j]
+                    cache_key = (text_i, text_j)
+                    if cache_key not in diff_cache:
+                        diff_cache[cache_key] = compare_record_features(
+                            feat_i,
+                            record_features[j],
+                        )
+                    signals, anchors = diff_cache[cache_key]
+                    res = score_pair_comparison(
+                        signals,
+                        anchors,
+                        sem_score,
+                        is_cleaned_identical=False,
+                    )
+
+                hybrid_matrix[i, j] = res.hybrid_score
+                hybrid_matrix[j, i] = res.hybrid_score
+
+                if (
+                    res.detected_signals
+                    or res.human_review_recommended
+                    or abs(res.hybrid_score - res.semantic_score) > 1e-9
+                ):
+                    pair_analyses[(i, j)] = {
+                        "semantic_score": float(res.semantic_score),
+                        "hybrid_score": float(res.hybrid_score),
+                        "detected_signals": [
+                            {
+                                "signal_type": sig.signal_type,
+                                "severity": sig.severity,
+                                "detail_a": sig.detail_a,
+                                "detail_b": sig.detail_b,
+                                "penalty": float(sig.penalty),
+                                "explanation": sig.explanation,
+                            }
+                            for sig in res.detected_signals
+                        ],
+                        "risk_flags": list(res.risk_flags),
+                        "human_review_recommended": bool(res.human_review_recommended),
+                    }
+    except HybridMatchingError as exc:
+        raise PipelineExecutionError(
+            "Failed to perform hybrid semantic critical-difference analysis."
+        ) from exc
+
+    return hybrid_matrix, pair_analyses
+
+
 def run_analysis_pipeline(
     records,
     translate_fn,
@@ -382,6 +508,7 @@ def run_analysis_pipeline(
 
     cleaned_data = []
     original_data = []
+    eval_texts = []
     record_indices = []
 
     for idx, (item, translated) in enumerate(translated_pairs):
@@ -389,12 +516,16 @@ def run_analysis_pipeline(
         if cleaned:
             cleaned_data.append(cleaned)
             original_data.append(item)
+            eval_text = translated if isinstance(translated, str) and translated.strip() else item
+            eval_texts.append(eval_text)
             record_indices.append(idx)
 
     if not cleaned_data:
         return {
             "embeddings": None,
             "similarity_matrix": None,
+            "hybrid_matrix": None,
+            "pair_analyses": {},
             "cleaned_data": [],
             "original_data": [],
             "record_indices": [],
@@ -403,7 +534,7 @@ def run_analysis_pipeline(
         }
 
     report("🧼 Cleaning and normalizing input records...")
-    report("🧠 Generating S-BERT neural embeddings (384-dimensional)...")
+    report(f"🧠 Generating multilingual neural embeddings ({len(cleaned_data)} records)...")
     embeddings = _generate_validated_embeddings(cleaned_data, encode_fn)
 
     report("📊 Computing cosine similarity matrices...")
@@ -417,12 +548,25 @@ def run_analysis_pipeline(
         cleaned_data,
     )
 
+    report("🛡️ Running hybrid critical-difference analysis...")
+    hybrid_matrix, pair_analyses = _compute_hybrid_analysis(
+        similarity_matrix,
+        eval_texts,
+        cleaned_data,
+    )
+    hybrid_matrix = _normalize_identical_cleaned_similarity(
+        hybrid_matrix,
+        cleaned_data,
+    )
+
     report("🔑 Extracting semantic keywords via YAKE...")
     item_keywords = _extract_keywords_safely(cleaned_data, keyword_fn)
 
     return {
         "embeddings": embeddings,
         "similarity_matrix": similarity_matrix,
+        "hybrid_matrix": hybrid_matrix,
+        "pair_analyses": pair_analyses,
         "cleaned_data": cleaned_data,
         "original_data": original_data,
         "record_indices": record_indices,

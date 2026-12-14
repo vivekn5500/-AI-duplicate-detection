@@ -4,7 +4,7 @@ import inspect
 from sentence_transformers import SentenceTransformer
 
 
-DEFAULT_MODEL_NAME = "all-MiniLM-L6-v2"
+DEFAULT_MODEL_NAME = "paraphrase-multilingual-MiniLM-L12-v2"
 
 
 class ModelLoadError(RuntimeError):

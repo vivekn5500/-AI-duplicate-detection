@@ -28,6 +28,7 @@ from eval_utils import (
     evaluate_by_category,
     evaluate_threshold_sweep,
 )
+from hybrid_matching import analyze_pair
 from model_utils import DEFAULT_MODEL_NAME, ModelLoadError, load_sentence_transformer
 from pipeline_utils import (
     PipelineExecutionError,
@@ -152,6 +153,8 @@ def _prepare_mode_a_texts(pairs):
         prepared.append(
             {
                 "pair": pair,
+                "eval_text_a": pair["text_a"],
+                "eval_text_b": pair["text_b"],
                 "cleaned_a": cleaned_a,
                 "cleaned_b": cleaned_b,
                 "status_a": "original",
@@ -273,6 +276,8 @@ def _prepare_mode_b_texts(pairs, translate_fn):
         prepared.append(
             {
                 "pair": pair,
+                "eval_text_a": text_a_for_eval if eligible else "",
+                "eval_text_b": text_b_for_eval if eligible else "",
                 "cleaned_a": cleaned_a,
                 "cleaned_b": cleaned_b,
                 "status_a": status_a,
@@ -331,7 +336,22 @@ def _score_eligible_pairs(prepared_entries, encode_fn, similarity_fn=cosine_simi
         score = float(sim_matrix[idx_a][idx_b])
         if idx_a == idx_b and (1.0 - SCORE_OVERSHOOT_TOLERANCE) <= score <= 1.0:
             score = 1.0
-        scored_entries.append({**entry, "score": score})
+        hybrid_res = analyze_pair(
+            entry["eval_text_a"],
+            entry["eval_text_b"],
+            score,
+            language_a=entry["pair"]["language_a"],
+            language_b=entry["pair"]["language_b"],
+        )
+        scored_entries.append(
+            {
+                **entry,
+                "score": score,
+                "hybrid_score": hybrid_res.hybrid_score,
+                "risk_flags": list(hybrid_res.risk_flags),
+                "human_review_recommended": hybrid_res.human_review_recommended,
+            }
+        )
 
     if len(scored_entries) != len(eligible_entries):
         raise EvaluationError("Scored pair count does not match eligible pair count.")
@@ -447,10 +467,75 @@ def run_benchmark_evaluation(
                 APP_DEFAULT_THRESHOLD,
             ).items()
         }
+
+        hybrid_scores = [entry["hybrid_score"] for entry in scored_entries]
+        hybrid_sweep_entries = evaluate_threshold_sweep(
+            labels,
+            hybrid_scores,
+            thresholds=DEFAULT_EVALUATION_THRESHOLDS,
+            categories=categories,
+        )
+        hybrid_sweep_dict = [
+            {
+                "threshold": entry.threshold,
+                "overall": _metrics_to_dict(entry.overall),
+                "by_category": {
+                    cat: _metrics_to_dict(cat_metrics)
+                    for cat, cat_metrics in entry.by_category.items()
+                },
+            }
+            for entry in hybrid_sweep_entries
+        ]
+        hybrid_default_sweep = next(
+            entry for entry in hybrid_sweep_entries if abs(entry.threshold - APP_DEFAULT_THRESHOLD) < 1e-9
+        )
+        hybrid_category_at_default = {
+            cat: _metrics_to_dict(cat_metrics)
+            for cat, cat_metrics in hybrid_default_sweep.by_category.items()
+        }
+        hybrid_lang_at_default = {
+            lp: _metrics_to_dict(lp_metrics)
+            for lp, lp_metrics in evaluate_by_category(
+                labels,
+                hybrid_scores,
+                lang_pairs,
+                APP_DEFAULT_THRESHOLD,
+            ).items()
+        }
+
+        sem_overall_075 = _metrics_to_dict(default_sweep.overall)
+        hyb_overall_075 = _metrics_to_dict(hybrid_default_sweep.overall)
+        hybrid_comparison_summary = {
+            "threshold": APP_DEFAULT_THRESHOLD,
+            "semantic_only_overall": sem_overall_075,
+            "hybrid_overall": hyb_overall_075,
+            "flagged_pair_count": sum(1 for entry in scored_entries if entry["risk_flags"]),
+            "human_review_count": sum(
+                1 for entry in scored_entries if entry["human_review_recommended"]
+            ),
+            "key_categories": {
+                cat: {
+                    "semantic_only": category_at_default[cat],
+                    "hybrid": hybrid_category_at_default[cat],
+                }
+                for cat in (
+                    "hard_negative_entity_numeric",
+                    "hard_negative_lexical",
+                    "semantic_paraphrase",
+                    "multilingual_equivalent",
+                    "multilingual_non_equivalent",
+                )
+                if cat in category_at_default and cat in hybrid_category_at_default
+            },
+        }
     else:
         sweep_dict = []
         category_at_default = {}
         lang_at_default = {}
+        hybrid_sweep_dict = []
+        hybrid_category_at_default = {}
+        hybrid_lang_at_default = {}
+        hybrid_comparison_summary = {}
 
     scored_by_id = {entry["pair"]["pair_id"]: entry for entry in scored_entries}
     per_pair_results = []
@@ -460,6 +545,10 @@ def run_benchmark_evaluation(
         scored = scored_by_id.get(pair_id)
         score = scored["score"] if scored is not None else None
         predicted = (score >= APP_DEFAULT_THRESHOLD) if score is not None else None
+        hybrid_score = scored["hybrid_score"] if scored is not None else None
+        hybrid_predicted = (
+            (hybrid_score >= APP_DEFAULT_THRESHOLD) if hybrid_score is not None else None
+        )
         per_pair_results.append(
             {
                 "pair_id": pair_id,
@@ -470,6 +559,12 @@ def run_benchmark_evaluation(
                 "eligible": entry["eligible"],
                 "score": score,
                 "predicted_at_0_75": predicted,
+                "hybrid_score": hybrid_score,
+                "hybrid_predicted_at_0_75": hybrid_predicted,
+                "risk_flags": scored["risk_flags"] if scored is not None else [],
+                "human_review_recommended": (
+                    scored["human_review_recommended"] if scored is not None else False
+                ),
                 "translation_status_a": entry["status_a"],
                 "translation_status_b": entry["status_b"],
                 "used_fallback": entry["used_fallback"],
@@ -504,6 +599,10 @@ def run_benchmark_evaluation(
         "threshold_sweep": sweep_dict,
         "category_metrics_at_0_75": category_at_default,
         "language_pair_metrics_at_0_75": lang_at_default,
+        "hybrid_threshold_sweep": hybrid_sweep_dict,
+        "hybrid_category_metrics_at_0_75": hybrid_category_at_default,
+        "hybrid_language_pair_metrics_at_0_75": hybrid_lang_at_default,
+        "hybrid_comparison_summary": hybrid_comparison_summary,
         "per_pair_results": per_pair_results,
         "errors": errors,
     }
@@ -586,6 +685,48 @@ def format_console_report(report):
 
     _append_slice_table("By Category", report["category_metrics_at_0_75"])
     _append_slice_table("By Language Combination", report["language_pair_metrics_at_0_75"])
+
+    if report.get("hybrid_threshold_sweep"):
+        lines.append("")
+        lines.append("--- Hybrid Threshold Sweep (Overall) ---")
+        lines.append(
+            f"{'Thresh':>6}  {'TP':>3} {'FP':>3} {'TN':>3} {'FN':>3}  "
+            f"{'Prec':>6} {'Rec':>6} {'F1':>6} {'Acc':>6} {'FPR':>6} {'FNR':>6}  Undefined"
+        )
+        for entry in report["hybrid_threshold_sweep"]:
+            m = entry["overall"]
+            marker = "*" if abs(entry["threshold"] - APP_DEFAULT_THRESHOLD) < 1e-9 else " "
+            undef = ", ".join(m["undefined_metrics"]) if m["undefined_metrics"] else "-"
+            lines.append(
+                f"{entry['threshold']:>5.2f}{marker} {m['tp']:>3} {m['fp']:>3} {m['tn']:>3} {m['fn']:>3}  "
+                f"{_fmt_metric(m, 'precision'):>6} {_fmt_metric(m, 'recall'):>6} "
+                f"{_fmt_metric(m, 'f1'):>6} {_fmt_metric(m, 'accuracy'):>6} "
+                f"{_fmt_metric(m, 'fpr'):>6} {_fmt_metric(m, 'fnr'):>6}  {undef}"
+            )
+        _append_slice_table("Hybrid By Category", report["hybrid_category_metrics_at_0_75"])
+        _append_slice_table("Hybrid By Language Combination", report["hybrid_language_pair_metrics_at_0_75"])
+
+        summary = report.get("hybrid_comparison_summary") or {}
+        if summary:
+            lines.append("")
+            lines.append(
+                f"--- Semantic-Only vs Hybrid Summary (at {APP_DEFAULT_THRESHOLD:.2f}) ---"
+            )
+            lines.append(
+                f"Risk-flagged pairs: {summary['flagged_pair_count']}/{report['evaluated_count']} | "
+                f"Human-review recommended: {summary['human_review_count']}/{report['evaluated_count']}"
+            )
+            for label_name, sem_m, hyb_m in [
+                ("OVERALL", summary["semantic_only_overall"], summary["hybrid_overall"]),
+            ] + [
+                (cat, pair_m["semantic_only"], pair_m["hybrid"])
+                for cat, pair_m in summary.get("key_categories", {}).items()
+            ]:
+                lines.append(
+                    f"{label_name:<30} "
+                    f"Sem[P={_fmt_metric(sem_m, 'precision')} R={_fmt_metric(sem_m, 'recall')} F1={_fmt_metric(sem_m, 'f1')} FPR={_fmt_metric(sem_m, 'fpr')}] -> "
+                    f"Hyb[P={_fmt_metric(hyb_m, 'precision')} R={_fmt_metric(hyb_m, 'recall')} F1={_fmt_metric(hyb_m, 'f1')} FPR={_fmt_metric(hyb_m, 'fpr')}]"
+                )
 
     if report["per_pair_results"]:
         lines.append("")

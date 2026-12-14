@@ -62,10 +62,16 @@ def build_match_card_html(
     common_terms,
     pos_a=None,
     pos_b=None,
+    semantic_score=None,
+    detected_signals=None,
+    risk_flags=None,
+    human_review_recommended=None,
+    card_prefix="Match",
 ):
     """Build a dark-theme match diagnostic card HTML block with escaped records."""
     safe_badge = escape_html(badge_style)
     safe_level = escape_html(level_text)
+    safe_prefix = escape_html(card_prefix)
     safe_a = escape_html(record_a)
     safe_b = escape_html(record_b)
     safe_common = escape_html(common_terms)
@@ -80,10 +86,66 @@ def build_match_card_html(
         else "B:"
     )
 
+    hybrid_sections = []
+    if semantic_score is not None:
+        review_badge = ""
+        if human_review_recommended is True:
+            review_badge = ' | <strong style="color:#FBBF24;">Human Review:</strong> <span style="color:#FDE68A;">Recommended</span>'
+        elif human_review_recommended is False:
+            review_badge = ' | <strong style="color:#94A3B8;">Human Review:</strong> <span style="color:#CBD5E1;">Not required</span>'
+        hybrid_sections.append(
+            f'<div style="margin-top:0.55rem; font-size:0.85rem; color:#94A3B8;">'
+            f'<strong style="color:#CBD5E1;">Hybrid Score:</strong> {float(score):.2f} | '
+            f'<strong style="color:#CBD5E1;">Semantic Similarity:</strong> {float(semantic_score):.2f}{review_badge}'
+            f'</div>'
+        )
+    elif human_review_recommended is not None:
+        review_text = "Recommended" if human_review_recommended else "Not required"
+        review_color = "#FDE68A" if human_review_recommended else "#CBD5E1"
+        hybrid_sections.append(
+            f'<div style="margin-top:0.55rem; font-size:0.85rem; color:#94A3B8;">'
+            f'<strong style="color:#CBD5E1;">Human Review:</strong> <span style="color:{review_color};">{review_text}</span>'
+            f'</div>'
+        )
+
+    if detected_signals is not None:
+        if detected_signals:
+            sig_parts = []
+            for sig in detected_signals:
+                if isinstance(sig, dict):
+                    sig_type = sig.get("signal_type", "difference")
+                    det_a = sig.get("detail_a", "")
+                    det_b = sig.get("detail_b", "")
+                else:
+                    sig_type = getattr(sig, "signal_type", "difference")
+                    det_a = getattr(sig, "detail_a", "")
+                    det_b = getattr(sig, "detail_b", "")
+                sig_parts.append(f"{escape_html(sig_type)} ({escape_html(det_a)} != {escape_html(det_b)})")
+            sig_html = "; ".join(sig_parts)
+            sig_color = "#FCA5A5"
+        else:
+            sig_html = "None detected"
+            sig_color = "#94A3B8"
+        hybrid_sections.append(
+            f'<div style="margin-top:0.35rem; font-size:0.85rem; color:#64748B;">'
+            f'<strong style="color:#94A3B8;">Critical Differences:</strong> <span style="color:{sig_color};">{sig_html}</span>'
+            f'</div>'
+        )
+
+    if risk_flags:
+        flags_html = " | ".join(escape_html(flag) for flag in risk_flags)
+        hybrid_sections.append(
+            f'<div style="margin-top:0.35rem; font-size:0.84rem; color:#FCA5A5;">'
+            f'<strong style="color:#F87171;">Risk Flags:</strong> {flags_html}'
+            f'</div>'
+        )
+
+    hybrid_html = "".join(hybrid_sections)
+
     return f"""
     <div class="match-card">
         <div class="match-header">
-            <span style="font-weight:600; color:#818CF8; font-size:0.95rem;">Match #{int(match_number)}</span>
+            <span style="font-weight:600; color:#818CF8; font-size:0.95rem;">{safe_prefix} #{int(match_number)}</span>
             <span class="match-badge {safe_badge}">{safe_level} ({float(score):.2f})</span>
         </div>
         <div class="match-text-container">
@@ -92,6 +154,7 @@ def build_match_card_html(
             <div style="margin-top:0.8rem; font-size:0.85rem; color:#64748B;">
                 <strong style="color:#94A3B8;">Overlap terms:</strong> <span style="color:#94A3B8;">{safe_common}</span>
             </div>
+            {hybrid_html}
         </div>
     </div>
     """

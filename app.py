@@ -15,7 +15,7 @@ from html_utils import (
     clean_html_for_markdown,
 )
 from model_utils import DEFAULT_MODEL_NAME, ModelLoadError, load_sentence_transformer
-from pipeline_utils import run_analysis_pipeline, PipelineExecutionError, validate_records_for_analysis, compute_connected_clusters, classify_match_severity, extract_threshold_pairs
+from pipeline_utils import run_analysis_pipeline, PipelineExecutionError, validate_records_for_analysis, compute_connected_clusters, classify_match_severity, extract_threshold_pairs, extract_conflict_review_pairs
 from text_utils import clean_text
 from translation_utils import STATUS_SKIPPED_DISABLED, translate_records
 from upload_utils import (
@@ -44,6 +44,8 @@ def clear_analysis_state():
     """Reset computed analysis state so failed runs do not display stale results."""
     st.session_state['embeddings'] = None
     st.session_state['similarity_matrix'] = None
+    st.session_state['hybrid_matrix'] = None
+    st.session_state['pair_analyses'] = {}
     st.session_state['cleaned_data'] = None
     st.session_state['original_data'] = None
     st.session_state['record_indices'] = None
@@ -959,6 +961,10 @@ if 'embeddings' not in st.session_state:
     st.session_state['embeddings'] = None
 if 'similarity_matrix' not in st.session_state:
     st.session_state['similarity_matrix'] = None
+if 'hybrid_matrix' not in st.session_state:
+    st.session_state['hybrid_matrix'] = None
+if 'pair_analyses' not in st.session_state:
+    st.session_state['pair_analyses'] = {}
 if 'cleaned_data' not in st.session_state:
     st.session_state['cleaned_data'] = None
 if 'original_data' not in st.session_state:
@@ -979,7 +985,7 @@ if run_pipeline:
         with st.status("Executing De-duplication Pipeline...", expanded=True) as status_indicator:
             try:
                 validate_records_for_analysis(data)
-                status_indicator.write("🧠 Loading S-BERT semantic model (all-MiniLM-L6-v2)...")
+                status_indicator.write(f"🧠 Loading S-BERT semantic model ({DEFAULT_MODEL_NAME})...")
                 model = load_transformer_model()
                 result = run_analysis_pipeline(
                     records=data,
@@ -1015,6 +1021,8 @@ if run_pipeline:
                     # Update Session State variables
                     st.session_state['embeddings'] = result['embeddings']
                     st.session_state['similarity_matrix'] = result['similarity_matrix']
+                    st.session_state['hybrid_matrix'] = result.get('hybrid_matrix')
+                    st.session_state['pair_analyses'] = result.get('pair_analyses', {})
                     st.session_state['cleaned_data'] = result['cleaned_data']
                     st.session_state['original_data'] = result['original_data']
                     st.session_state['record_indices'] = result.get('record_indices')
@@ -1028,7 +1036,10 @@ if run_pipeline:
 if st.session_state['similarity_matrix'] is not None:
     original_data = st.session_state['original_data']
     cleaned_data = st.session_state['cleaned_data']
-    similarity_matrix = st.session_state['similarity_matrix']
+    raw_similarity_matrix = st.session_state['similarity_matrix']
+    hybrid_matrix = st.session_state.get('hybrid_matrix')
+    pair_analyses = st.session_state.get('pair_analyses') or {}
+    similarity_matrix = hybrid_matrix if hybrid_matrix is not None else raw_similarity_matrix
     item_keywords = st.session_state['keywords']
     raw_record_indices = st.session_state.get('record_indices')
     if (
@@ -1056,6 +1067,13 @@ if st.session_state['similarity_matrix'] is not None:
         record_count=len(cleaned_data),
     )
     total_matches = len(detailed_pairs)
+    blocked_review_pairs = extract_conflict_review_pairs(
+        raw_similarity_matrix,
+        similarity_matrix,
+        pair_analyses,
+        threshold,
+        record_count=len(cleaned_data),
+    )
 
     # Compile dynamic metrics cards for the header stats block
     stats_html = f"""
@@ -1112,9 +1130,9 @@ if st.session_state['similarity_matrix'] is not None:
     ):
         st.info(
             "ℹ️ Non-ASCII records were analyzed without external translation because "
-            "Google Translate consent is disabled. Cross-lingual matching with the "
-            "English-focused model (all-MiniLM-L6-v2) works best when translation is "
-            "explicitly enabled in the sidebar."
+            "Google Translate consent is disabled. Native multilingual semantic matching "
+            f"uses `{DEFAULT_MODEL_NAME}` directly; enable external translation in the "
+            "sidebar if English-translated normalization is also desired."
         )
     
     # 11. TABS NAVIGATION PANEL
@@ -1189,12 +1207,14 @@ if st.session_state['similarity_matrix'] is not None:
     with tab3:
         render_html("<h3 style='color:#F8FAFC; margin-top:1.5rem; font-weight:700;'>Diagnostic Match Logs</h3>")
         render_html(
-            f"<p style='color:#94A3B8; font-size:0.95rem; margin-bottom:1.5rem;'>Candidate pairs meeting the selected cutoff (Score &ge; {threshold:.2f}). Severity badges reflect fixed similarity-strength bands (EXACT DUPLICATE: identical original text; CRITICAL: &ge; 0.90; MODERATE: 0.80&ndash;0.89; LOW: &lt; 0.80) independent of the cutoff slider.</p>"
+            f"<p style='color:#94A3B8; font-size:0.95rem; margin-bottom:1.5rem;'>Candidate pairs meeting the selected cutoff (Hybrid Score &ge; {threshold:.2f}). Severity badges reflect fixed similarity-strength bands (EXACT DUPLICATE: identical original text; CRITICAL: &ge; 0.90; MODERATE: 0.80&ndash;0.89; LOW: &lt; 0.80) independent of the cutoff slider.</p>"
         )
         
-        if not detailed_pairs:
+        if not detailed_pairs and not blocked_review_pairs:
             st.info("No connections detected.")
         else:
+            if not detailed_pairs and blocked_review_pairs:
+                st.info("No pairs met the hybrid match cutoff, but high-similarity conflicts were flagged below for human review.")
             for idx, (i, j, score) in enumerate(detailed_pairs):
                 # Compute overlapping lexical tokens
                 words1 = set(cleaned_data[i].split())
@@ -1206,6 +1226,11 @@ if st.session_state['similarity_matrix'] is not None:
                     score,
                     is_exact_duplicate=(original_data[i] == original_data[j]),
                 )
+                analysis = pair_analyses.get((i, j), {})
+                sem_score = analysis.get("semantic_score", float(raw_similarity_matrix[i][j]))
+                detected_signals = analysis.get("detected_signals", [])
+                risk_flags = analysis.get("risk_flags", [])
+                human_review = analysis.get("human_review_recommended", False)
                     
                 render_html(
                     build_match_card_html(
@@ -1218,8 +1243,48 @@ if st.session_state['similarity_matrix'] is not None:
                         common_terms=common_str,
                         pos_a=record_indices[i] + 1,
                         pos_b=record_indices[j] + 1,
+                        semantic_score=sem_score,
+                        detected_signals=detected_signals,
+                        risk_flags=risk_flags,
+                        human_review_recommended=human_review,
                     )
                 )
+
+            if blocked_review_pairs:
+                render_html(
+                    "<h4 style='color:#FBBF24; margin-top:1.75rem; font-weight:700;'>"
+                    "Critical Difference &amp; Human-Review Alerts</h4>"
+                )
+                render_html(
+                    f"<p style='color:#94A3B8; font-size:0.9rem; margin-bottom:1.0rem;'>"
+                    f"Pairs with Semantic Similarity &ge; {threshold:.2f} that were prevented from automatic duplicate grouping because critical differences were detected.</p>"
+                )
+                for alert_idx, item in enumerate(blocked_review_pairs):
+                    i = item["i"]
+                    j = item["j"]
+                    words1 = set(cleaned_data[i].split())
+                    words2 = set(cleaned_data[j].split())
+                    common_tokens = sorted(words1.intersection(words2))
+                    common_str = ", ".join(common_tokens) if common_tokens else "None (Pure Semantic Match)"
+                    analysis = item.get("analysis") or {}
+                    render_html(
+                        build_match_card_html(
+                            match_number=alert_idx + 1,
+                            badge_style="badge-high",
+                            level_text="CRITICAL DIFFERENCE",
+                            score=item["hybrid_score"],
+                            record_a=original_data[i],
+                            record_b=original_data[j],
+                            common_terms=common_str,
+                            pos_a=record_indices[i] + 1,
+                            pos_b=record_indices[j] + 1,
+                            semantic_score=item["semantic_score"],
+                            detected_signals=analysis.get("detected_signals", []),
+                            risk_flags=analysis.get("risk_flags", []),
+                            human_review_recommended=True,
+                            card_prefix="Review Alert",
+                        )
+                    )
                 
     # TAB 4: COSINE MATRIX HEATMAP
     with tab4:
@@ -1232,7 +1297,7 @@ if st.session_state['similarity_matrix'] is not None:
             else f"Item {record_indices[idx] + 1} ({text})"
             for idx, text in enumerate(original_data)
         ]
-        df_matrix = pd.DataFrame(similarity_matrix, columns=matrix_labels, index=matrix_labels)
+        df_matrix = pd.DataFrame(raw_similarity_matrix, columns=matrix_labels, index=matrix_labels)
         
         # Display the formatted dataframe
         st.dataframe(df_matrix, use_container_width=True)

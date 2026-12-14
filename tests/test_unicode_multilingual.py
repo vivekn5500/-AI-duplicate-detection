@@ -289,7 +289,7 @@ class TestStreamlitUnicodeTransparencyNotice(unittest.TestCase):
                 f"Expected transparency notice in {info_msgs}",
             )
             self.assertTrue(
-                any("English-focused model" in msg for msg in info_msgs),
+                any("paraphrase-multilingual-MiniLM-L12-v2" in msg for msg in info_msgs),
             )
 
 

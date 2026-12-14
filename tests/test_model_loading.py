@@ -52,6 +52,9 @@ class TestModelLoaderUnit(unittest.TestCase):
             [(DEFAULT_MODEL_NAME, False), (DEFAULT_MODEL_NAME, True)],
         )
 
+    def test_default_model_name_is_multilingual_minilm(self):
+        self.assertEqual(DEFAULT_MODEL_NAME, "paraphrase-multilingual-MiniLM-L12-v2")
+
     def test_fails_gracefully_when_neither_online_nor_local_cache_works(self):
         def fake_cls(model_name, local_files_only=False):
             if not local_files_only:
@@ -62,7 +65,7 @@ class TestModelLoaderUnit(unittest.TestCase):
             load_sentence_transformer(DEFAULT_MODEL_NAME, model_cls=fake_cls)
 
         msg = str(ctx.exception).lower()
-        self.assertIn("all-minilm-l6-v2", msg)
+        self.assertIn(DEFAULT_MODEL_NAME.lower(), msg)
         self.assertIn("internet", msg)
         self.assertIn("cached", msg)
 
@@ -77,7 +80,7 @@ class TestModelLoaderUnit(unittest.TestCase):
 
         msg = str(ctx.exception).lower()
         self.assertIn("corrupt", msg)
-        self.assertIn("all-minilm-l6-v2", msg)
+        self.assertIn(DEFAULT_MODEL_NAME.lower(), msg)
 
     def test_memory_error_stops_immediately_without_cache_retry(self):
         calls = []
@@ -164,7 +167,7 @@ class TestAppModelLifecycleIntegration(unittest.TestCase):
             # No unhandled exception traceback; clear error shown; no stale results
             self.assertEqual(list(at.exception), [])
             self.assertTrue(len(at.error) >= 1)
-            self.assertIn("all-MiniLM-L6-v2", at.error[0].value)
+            self.assertIn(DEFAULT_MODEL_NAME, at.error[0].value)
             self.assertIsNone(at.session_state["similarity_matrix"])
 
             # Recovery: once model becomes available, failed load was NOT cached permanently

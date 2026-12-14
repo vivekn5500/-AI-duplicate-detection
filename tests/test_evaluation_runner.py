@@ -464,7 +464,7 @@ class TestDatasetValidationAndErrorHandling(unittest.TestCase):
 
 
 class TestCachedRealModelModeASmoke(unittest.TestCase):
-    """Optional offline smoke check using locally cached all-MiniLM-L6-v2 if available."""
+    """Optional offline smoke check using the locally cached default model if available."""
 
     def test_mode_a_runs_against_local_cached_model_when_present(self):
         try:
@@ -475,7 +475,9 @@ class TestCachedRealModelModeASmoke(unittest.TestCase):
                 ).SentenceTransformer(name, local_files_only=True),
             )
         except ModelLoadError:
-            self.skipTest("all-MiniLM-L6-v2 is not cached locally for offline smoke test.")
+            self.skipTest(
+                f"{run_evaluation.DEFAULT_MODEL_NAME} is not cached locally for offline smoke test."
+            )
 
         with patch(
             "run_evaluation.translate_records",
