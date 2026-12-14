@@ -8,6 +8,7 @@ from pyvis.network import Network
 import streamlit.components.v1 as components
 import textwrap
 
+from graph_utils import MAX_GRAPH_EDGES, MAX_GRAPH_NODES, select_graph_subgraph
 from html_utils import (
     build_cluster_card_html,
     build_graph_node_attrs,
@@ -761,19 +762,28 @@ def extract_keywords(text):
     except (ValueError, IndexError, ZeroDivisionError, RuntimeError):
         return []
 
-def create_graph(data, similarity_matrix, threshold, height=520):
+def create_graph(data, similarity_matrix, threshold, height=520, max_nodes=None, max_edges=None):
+    from graph_utils import MAX_GRAPH_EDGES, MAX_GRAPH_NODES, select_graph_subgraph
+
+    node_limit = MAX_GRAPH_NODES if max_nodes is None else max_nodes
+    edge_limit = MAX_GRAPH_EDGES if max_edges is None else max_edges
+    selection = select_graph_subgraph(
+        data,
+        similarity_matrix,
+        threshold,
+        max_nodes=node_limit,
+        max_edges=edge_limit,
+    )
+
     G = nx.Graph()
 
-    for i, text in enumerate(data):
-        label_text, safe_title = build_graph_node_attrs(text)
+    for i in selection.selected_nodes:
+        label_text, safe_title = build_graph_node_attrs(data[i])
         # Pass the Outfit font and clean styling to elements directly
         G.add_node(i, label=label_text, title=safe_title)
 
-    for i in range(len(data)):
-        for j in range(i+1, len(data)):
-            score = float(similarity_matrix[i][j])
-            if score >= threshold:
-                G.add_edge(i, j, weight=float(round(score, 2)), title=f"Cosine Similarity: {score:.2f}")
+    for i, j, score in selection.selected_edges:
+        G.add_edge(i, j, weight=float(round(score, 2)), title=f"Cosine Similarity: {score:.2f}")
 
     # Set PyVis configurations aligning to modern dark layout
     net = Network(
@@ -784,7 +794,10 @@ def create_graph(data, similarity_matrix, threshold, height=520):
         cdn_resources="in_line",
     )
     net.from_nx(G)
-    
+
+    large_graph = selection.shown_nodes > 40 or selection.shown_edges > 60
+    edge_smooth = {"enabled": False} if large_graph else {"enabled": True, "type": "dynamic"}
+
     options = {
         "nodes": {
             "borderWidth": 2,
@@ -811,10 +824,7 @@ def create_graph(data, similarity_matrix, threshold, height=520):
                 "highlight": "#34D399",
                 "inherit": False
             },
-            "smooth": {
-                "enabled": True,
-                "type": "dynamic"
-            }
+            "smooth": edge_smooth,
         },
         "physics": {
             "enabled": True,
@@ -826,6 +836,13 @@ def create_graph(data, similarity_matrix, threshold, height=520):
                 "springConstant": 0.04,
                 "damping": 0.09,
                 "avoidOverlap": 0.1
+            },
+            "minVelocity": 0.75,
+            "stabilization": {
+                "enabled": True,
+                "iterations": 150,
+                "updateInterval": 25,
+                "fit": True
             }
         }
     }
@@ -1208,7 +1225,17 @@ if st.session_state['similarity_matrix'] is not None:
             
         # Select Graph Height dynamically based on maximize checkbox
         graph_height = 700 if expand_graph else 520
-        
+
+        graph_selection = select_graph_subgraph(original_data, similarity_matrix, threshold)
+        if graph_selection.is_truncated:
+            st.info(
+                f"Graph visualization is capped at {MAX_GRAPH_NODES} nodes and {MAX_GRAPH_EDGES} edges "
+                f"for responsive rendering: showing {graph_selection.shown_nodes} of {graph_selection.total_nodes} nodes "
+                f"and {graph_selection.shown_edges} of {graph_selection.total_edges} qualifying edges "
+                "(prioritizing duplicate clusters and strongest hybrid-similarity links). "
+                f"Visualization limits apply to this graph only — KPIs, clusters, matched pairs, and similarity scores reflect all {graph_selection.total_nodes} records."
+            )
+
         # Re-generate Graph HTML in memory using dynamic settings
         graph_html = create_graph(original_data, similarity_matrix, threshold, height=graph_height)
         
