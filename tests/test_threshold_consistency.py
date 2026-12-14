@@ -29,6 +29,7 @@ from pipeline_utils import (
     extract_threshold_pairs,
     run_analysis_pipeline,
 )
+from text_utils import clean_text
 
 
 APP_PATH = REPO_ROOT / "app.py"
@@ -171,7 +172,7 @@ class TestExactDuplicatePrecisionNormalization(unittest.TestCase):
 
     @classmethod
     def setUpClass(cls):
-        cls.clean_text = staticmethod(load_function_from_app("clean_text"))
+        cls.clean_text = staticmethod(clean_text)
 
     def test_identical_cleaned_records_with_float32_and_float64_match_at_1_00(self):
         rng = np.random.default_rng(0)

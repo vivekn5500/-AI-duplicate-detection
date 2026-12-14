@@ -29,6 +29,7 @@ from html_utils import (
     clean_html_for_markdown,
 )
 from pipeline_utils import compute_connected_clusters, run_analysis_pipeline
+from text_utils import clean_text
 from upload_utils import MAX_RECORDS, parse_csv_bytes, parse_pdf_bytes
 
 
@@ -71,7 +72,7 @@ class TestExactDuplicatePipelinePreservation(unittest.TestCase):
 
     @classmethod
     def setUpClass(cls):
-        cls.clean_text = staticmethod(load_function_from_app("clean_text"))
+        cls.clean_text = staticmethod(clean_text)
 
     def test_two_identical_records_preserved_and_clustered(self):
         records = ["Alpha record", "Alpha record"]

@@ -1,8 +1,6 @@
 import streamlit as st
 import pandas as pd
-import re
 import json
-import unicodedata
 from sklearn.metrics.pairwise import cosine_similarity
 import yake
 import networkx as nx
@@ -18,6 +16,7 @@ from html_utils import (
 )
 from model_utils import DEFAULT_MODEL_NAME, ModelLoadError, load_sentence_transformer
 from pipeline_utils import run_analysis_pipeline, PipelineExecutionError, validate_records_for_analysis, compute_connected_clusters, classify_match_severity, extract_threshold_pairs
+from text_utils import clean_text
 from translation_utils import STATUS_SKIPPED_DISABLED, translate_records
 from upload_utils import (
     UploadValidationError,
@@ -740,27 +739,6 @@ st.markdown("""
 """, unsafe_allow_html=True)
 
 # 5. PROCESSING HELPER FUNCTIONS
-def clean_text(text):
-    if text is None:
-        return ""
-    if not isinstance(text, str):
-        text = str(text)
-    normalized = unicodedata.normalize("NFC", text).lower()
-    cleaned_chars = [
-        ch
-        if (
-            unicodedata.category(ch)[0] in ("L", "M", "N")
-            or ch in ("\u200c", "\u200d")
-            or ch.isspace()
-        )
-        else " "
-        for ch in normalized
-    ]
-    collapsed = re.sub(r"\s+", " ", "".join(cleaned_chars)).strip()
-    if not any(unicodedata.category(ch)[0] in ("L", "M", "N") for ch in collapsed):
-        return ""
-    return unicodedata.normalize("NFC", collapsed)
-
 def safe_translate(text, consent_enabled=False):
     summary = translate_records([text], consent_enabled=consent_enabled)
     if not summary.results:

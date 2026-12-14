@@ -19,6 +19,7 @@ if str(REPO_ROOT) not in sys.path:
     sys.path.insert(0, str(REPO_ROOT))
 
 from pipeline_utils import run_analysis_pipeline
+from text_utils import clean_text
 from translation_utils import (
     STATUS_SKIPPED_DISABLED,
     STATUS_TRANSLATED,
@@ -53,7 +54,7 @@ class TestUnicodeCleanText(unittest.TestCase):
 
     @classmethod
     def setUpClass(cls):
-        cls.clean_text = staticmethod(load_function_from_app("clean_text"))
+        cls.clean_text = staticmethod(clean_text)
 
     def test_indic_scripts_and_combining_marks_preserved_intact(self):
         cases = [
@@ -147,7 +148,7 @@ class TestMultilingualPipelineAndUploads(unittest.TestCase):
 
     @classmethod
     def setUpClass(cls):
-        cls.clean_text = staticmethod(load_function_from_app("clean_text"))
+        cls.clean_text = staticmethod(clean_text)
 
     def test_short_records_and_unicode_preserved_with_translation_disabled(self):
         records = [
