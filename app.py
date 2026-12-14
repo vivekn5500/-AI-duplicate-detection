@@ -86,15 +86,14 @@ st.markdown("""
     }
 
     .block-container {
-        padding-top: 1.5rem !important;
-        padding-bottom: 2.5rem !important;
+        padding-top: 0.9rem !important;
+        padding-bottom: 2rem !important;
         max-width: 1280px !important;
     }
 
-    /* Hide Default Streamlit Chrome */
+    /* Hide Default Streamlit Chrome cleanly without extra top void */
     header[data-testid="stHeader"] {
-        visibility: hidden !important;
-        height: 0% !important;
+        display: none !important;
     }
     footer {
         visibility: hidden !important;
@@ -103,10 +102,19 @@ st.markdown("""
         display: none !important;
     }
 
-    /* Sidebar Surface & Controls */
+    /* Sidebar Surface, Scrolling & Hierarchy */
     section[data-testid="stSidebar"] {
         background-color: #FFFFFF !important;
         border-right: 1px solid #E5E9F0 !important;
+    }
+
+    section[data-testid="stSidebar"] div[data-testid="stSidebarContent"] {
+        overflow-y: auto !important;
+        overflow-x: hidden !important;
+    }
+
+    section[data-testid="stSidebar"] div[data-testid="stSidebarUserContent"] {
+        padding: 1rem 1rem 0.75rem 1rem !important;
     }
 
     section[data-testid="stSidebar"] [data-testid="stMarkdownContainer"] h2,
@@ -117,9 +125,36 @@ st.markdown("""
     }
 
     section[data-testid="stSidebar"] .brand-sidebar {
-        padding: 0.75rem 0 0.9rem 0;
+        padding: 0 0 0.75rem 0;
         border-bottom: 1px solid #E5E9F0;
-        margin-bottom: 1.25rem;
+        margin-bottom: 0.85rem;
+    }
+
+    .sidebar-section-label {
+        font-size: 0.76rem;
+        font-weight: 600;
+        text-transform: uppercase;
+        letter-spacing: 0.05em;
+        color: #475569;
+        margin: 0.25rem 0 0.45rem 0;
+    }
+
+    .sidebar-settings-divider {
+        border-top: 1px solid #E5E9F0;
+        margin: 0.95rem 0 0.75rem 0;
+        padding-top: 0.8rem;
+    }
+
+    /* Keep Primary Action Button consistently visible in sidebar footer */
+    section[data-testid="stSidebar"] div.stElementContainer:has(button[kind="primary"]),
+    section[data-testid="stSidebar"] div[data-testid="element-container"]:has(button[kind="primary"]) {
+        position: sticky !important;
+        bottom: 0 !important;
+        z-index: 20 !important;
+        background-color: #FFFFFF !important;
+        border-top: 1px solid #E5E9F0 !important;
+        padding: 0.7rem 0 0.4rem 0 !important;
+        margin-top: 0.6rem !important;
     }
 
     /* Input Source Selector Cards */
@@ -130,23 +165,22 @@ st.markdown("""
     section[data-testid="stSidebar"] div[data-testid="stRadio"] [role="radiogroup"] {
         display: flex !important;
         flex-direction: column !important;
-        gap: 10px !important;
-        padding: 4px 0 !important;
+        gap: 7px !important;
+        padding: 2px 0 !important;
     }
 
     section[data-testid="stSidebar"] div[data-testid="stRadio"] [role="radiogroup"] > label {
         background: #FFFFFF !important;
         border: 1px solid #E5E9F0 !important;
-        border-radius: 10px !important;
-        padding: 12px 14px !important;
+        border-radius: 8px !important;
+        padding: 9px 12px !important;
         margin: 0 !important;
         cursor: pointer !important;
-        transition: border-color 0.2s ease, background-color 0.2s ease, box-shadow 0.2s ease !important;
+        transition: border-color 0.2s ease, background-color 0.2s ease !important;
         display: flex !important;
         flex-direction: column !important;
         align-items: flex-start !important;
         width: 100% !important;
-        box-shadow: 0 1px 2px rgba(23, 32, 51, 0.03) !important;
         position: relative;
     }
 
@@ -158,78 +192,78 @@ st.markdown("""
     section[data-testid="stSidebar"] div[data-testid="stRadio"] [role="radiogroup"] > label:has(input[type="radio"]:checked) {
         border-color: #315EAA !important;
         background: #F3F6FC !important;
-        box-shadow: inset 0 0 0 1px rgba(49, 94, 170, 0.25) !important;
+        box-shadow: inset 0 0 0 1px rgba(49, 94, 170, 0.22) !important;
     }
 
     section[data-testid="stSidebar"] div[data-testid="stRadio"] [role="radiogroup"] > label:has(input[type="radio"]:checked)::before {
         content: "";
         position: absolute;
-        top: 14px;
-        right: 14px;
-        width: 8px;
-        height: 8px;
+        top: 12px;
+        right: 12px;
+        width: 7px;
+        height: 7px;
         background-color: #315EAA;
         border-radius: 50%;
     }
 
     section[data-testid="stSidebar"] div[data-testid="stRadio"] [role="radiogroup"] > label:nth-child(1)::after {
-        content: "Paste or edit records line-by-line.";
-        font-size: 0.78rem !important;
-        color: #64748B !important;
-        margin-top: 4px !important;
+        content: "Paste or edit lines directly.";
+        font-size: 0.76rem !important;
+        color: #475569 !important;
+        margin-top: 2px !important;
         font-weight: 400 !important;
-        line-height: 1.4 !important;
+        line-height: 1.35 !important;
     }
 
     section[data-testid="stSidebar"] div[data-testid="stRadio"] [role="radiogroup"] > label:nth-child(2)::after {
-        content: "Batch analyze records from the first CSV column.";
-        font-size: 0.78rem !important;
-        color: #64748B !important;
-        margin-top: 4px !important;
+        content: "Batch read rows from first CSV column.";
+        font-size: 0.76rem !important;
+        color: #475569 !important;
+        margin-top: 2px !important;
         font-weight: 400 !important;
-        line-height: 1.4 !important;
+        line-height: 1.35 !important;
     }
 
     section[data-testid="stSidebar"] div[data-testid="stRadio"] [role="radiogroup"] > label:nth-child(3)::after {
-        content: "Extract and analyze text lines from a PDF.";
-        font-size: 0.78rem !important;
-        color: #64748B !important;
-        margin-top: 4px !important;
+        content: "Extract text lines across PDF pages.";
+        font-size: 0.76rem !important;
+        color: #475569 !important;
+        margin-top: 2px !important;
         font-weight: 400 !important;
-        line-height: 1.4 !important;
+        line-height: 1.35 !important;
     }
 
     section[data-testid="stSidebar"] div[data-testid="stRadio"] [role="radiogroup"] > label [data-testid="stMarkdownContainer"] p {
-        font-size: 0.94rem !important;
+        font-size: 0.9rem !important;
         font-weight: 600 !important;
         color: #172033 !important;
         margin: 0 !important;
     }
 
     .input-card-header {
-        margin: 1rem 0 0.5rem 0;
+        margin: 0.75rem 0 0.4rem 0;
     }
     .input-card-header h4 {
         margin: 0 0 2px 0 !important;
-        font-size: 0.9rem !important;
+        font-size: 0.88rem !important;
         font-weight: 600 !important;
         color: #172033 !important;
     }
     .input-card-header p {
         margin: 0 !important;
         font-size: 0.78rem !important;
-        color: #64748B !important;
+        color: #475569 !important;
         line-height: 1.4 !important;
     }
     .input-meta-pill {
         display: inline-block;
-        margin-top: 6px;
+        margin-top: 4px;
         padding: 3px 9px;
         border-radius: 6px;
         background: #F1F5F9;
         border: 1px solid #E5E9F0;
-        color: #475569;
-        font-size: 0.75rem;
+        color: #172033;
+        font-size: 0.74rem;
         font-weight: 600;
     }
 
@@ -241,8 +275,10 @@ st.markdown("""
         color: #172033 !important;
         font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace !important;
         font-size: 0.82rem !important;
-        padding: 12px !important;
-        line-height: 1.55 !important;
+        padding: 10px 12px !important;
+        line-height: 1.5 !important;
+        min-height: 160px !important;
+        resize: vertical !important;
         transition: border-color 0.2s ease, box-shadow 0.2s ease !important;
     }
     div[data-testid="stTextArea"] textarea:focus {
@@ -300,36 +336,36 @@ st.markdown("""
     .hero-container {
         background: #FFFFFF;
         border: 1px solid #E5E9F0;
-        border-radius: 12px;
-        padding: 1.5rem 1.75rem;
-        margin-bottom: 1.5rem;
+        border-radius: 10px;
+        padding: 1.05rem 1.35rem;
+        margin-bottom: 1.1rem;
         display: flex;
         justify-content: space-between;
         align-items: center;
         flex-wrap: wrap;
-        gap: 1.5rem;
-        box-shadow: 0 1px 3px rgba(23, 32, 51, 0.05);
+        gap: 1.1rem;
+        box-shadow: 0 1px 3px rgba(23, 32, 51, 0.04);
     }
 
     .hero-content {
-        flex: 2;
-        min-width: 280px;
+        flex: 1 1 300px;
+        min-width: 260px;
     }
 
     .hero-logo-row {
         display: flex;
         align-items: center;
         gap: 10px;
-        margin-bottom: 8px;
+        margin-bottom: 5px;
     }
 
     .hero-badge {
         background: #EEF2FA;
         border: 1px solid #D5E0F2;
         color: #315EAA;
-        font-size: 0.7rem;
+        font-size: 0.68rem;
         font-weight: 600;
-        padding: 3px 9px;
+        padding: 2px 8px;
         border-radius: 6px;
         letter-spacing: 0.04em;
         text-transform: uppercase;
@@ -337,7 +373,7 @@ st.markdown("""
 
     .hero-status {
         color: #16845B;
-        font-size: 0.75rem;
+        font-size: 0.74rem;
         font-weight: 600;
         display: inline-flex;
         align-items: center;
@@ -353,9 +389,9 @@ st.markdown("""
     }
 
     .hero-title {
-        font-size: 1.85rem !important;
+        font-size: 1.65rem !important;
         font-weight: 700 !important;
-        margin: 0 0 6px 0 !important;
+        margin: 0 0 3px 0 !important;
         letter-spacing: -0.02em !important;
         line-height: 1.2 !important;
         color: #172033 !important;
@@ -366,116 +402,163 @@ st.markdown("""
     }
 
     .hero-subtitle {
-        font-size: 0.95rem !important;
-        color: #64748B !important;
+        font-size: 0.88rem !important;
+        color: #475569 !important;
         margin: 0 !important;
         font-weight: 400 !important;
-        line-height: 1.5 !important;
+        line-height: 1.45 !important;
     }
 
     .hero-stats {
-        flex: 1.4;
-        display: flex;
-        gap: 0.75rem;
-        flex-wrap: wrap;
-        justify-content: flex-end;
-        min-width: 260px;
+        flex: 0 1 auto;
+        display: grid;
+        grid-template-columns: repeat(3, minmax(112px, auto));
+        gap: 0.6rem;
+        align-items: stretch;
     }
 
     .spec-card {
         background: #F7F8FA !important;
         border: 1px solid #E5E9F0 !important;
-        padding: 11px 14px !important;
+        padding: 9px 13px !important;
         border-radius: 8px !important;
         text-align: left !important;
-        min-width: 120px !important;
-        flex: 1 !important;
     }
 
     .spec-value {
-        font-size: 1rem !important;
+        font-size: 0.92rem !important;
         font-weight: 600 !important;
         color: #172033 !important;
         margin-bottom: 2px !important;
+        white-space: nowrap !important;
+        line-height: 1.25 !important;
     }
 
     .spec-label {
-        font-size: 0.7rem !important;
+        font-size: 0.68rem !important;
         color: #64748B !important;
         font-weight: 600 !important;
         text-transform: uppercase !important;
         letter-spacing: 0.04em !important;
+        white-space: nowrap !important;
+        line-height: 1.2 !important;
+    }
+
+    @media (max-width: 1120px) {
+        .hero-stats {
+            width: 100%;
+            grid-template-columns: repeat(auto-fit, minmax(120px, 1fr));
+        }
+        .spec-value,
+        .spec-label {
+            white-space: normal !important;
+        }
     }
 
     /* Welcome / Empty State Layout */
     .welcome-section {
         background: #FFFFFF;
         border: 1px solid #E5E9F0;
-        border-radius: 12px;
-        padding: 1.5rem 1.6rem;
-        height: 100%;
+        border-radius: 10px;
+        padding: 1.25rem 1.35rem;
         box-shadow: 0 1px 3px rgba(23, 32, 51, 0.04);
     }
     .welcome-heading {
         color: #172033 !important;
-        font-size: 1.15rem !important;
+        font-size: 1.05rem !important;
         font-weight: 600 !important;
         margin-top: 0 !important;
-        margin-bottom: 0.6rem !important;
+        margin-bottom: 0.45rem !important;
         letter-spacing: -0.01em !important;
     }
     .welcome-desc {
-        color: #64748B;
-        font-size: 0.9rem;
-        line-height: 1.55;
-        margin-bottom: 1.25rem;
+        color: #475569;
+        font-size: 0.86rem;
+        line-height: 1.5;
+        margin-bottom: 1rem;
     }
     .architecture-diagram-container {
         background: #F7F8FA;
         border: 1px solid #E5E9F0;
-        border-radius: 10px;
-        padding: 1rem;
+        border-radius: 8px;
+        padding: 0.85rem 0.9rem;
         display: flex;
         justify-content: center;
         align-items: center;
     }
-    .welcome-feature-card {
-        display: flex;
-        gap: 0.9rem;
+    .welcome-quick-facts {
+        display: grid;
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+        gap: 0.6rem;
+        margin-top: 0.85rem;
+    }
+    .quick-fact-item {
         background: #F7F8FA;
         border: 1px solid #E5E9F0;
-        border-radius: 10px;
-        padding: 0.95rem 1rem;
-        margin-bottom: 0.8rem;
+        border-radius: 8px;
+        padding: 0.6rem 0.75rem;
+    }
+    .quick-fact-label {
+        font-size: 0.68rem;
+        font-weight: 600;
+        text-transform: uppercase;
+        letter-spacing: 0.04em;
+        color: #64748B;
+        margin-bottom: 2px;
+    }
+    .quick-fact-value {
+        font-size: 0.8rem;
+        font-weight: 600;
+        color: #172033;
+    }
+    @media (max-width: 960px) {
+        .welcome-quick-facts {
+            grid-template-columns: 1fr;
+        }
+    }
+    .welcome-feature-card {
+        display: flex;
+        gap: 0.8rem;
+        align-items: flex-start;
+        background: #F7F8FA;
+        border: 1px solid #E5E9F0;
+        border-radius: 8px;
+        padding: 0.72rem 0.88rem;
+        margin-bottom: 0.58rem;
+    }
+    .welcome-feature-card:last-child {
+        margin-bottom: 0;
     }
     .feature-icon {
-        font-size: 1.1rem;
+        font-size: 0.75rem;
         background: #EEF2FA;
         color: #315EAA;
-        border-radius: 8px;
-        width: 38px;
-        height: 38px;
+        border-radius: 6px;
+        width: 34px;
+        height: 34px;
         display: flex;
         align-items: center;
         justify-content: center;
         border: 1px solid #D5E0F2;
         flex-shrink: 0;
-        font-weight: 600;
+        font-weight: 700;
+        letter-spacing: 0.02em;
     }
     .feature-text {
         flex: 1;
     }
     .feature-text h4 {
         color: #172033 !important;
-        margin: 0 0 3px 0 !important;
-        font-size: 0.9rem !important;
+        margin: 0 0 2px 0 !important;
+        font-size: 0.86rem !important;
         font-weight: 600 !important;
+        line-height: 1.3 !important;
     }
     .feature-text p {
-        color: #64748B;
+        color: #475569;
         margin: 0 !important;
-        font-size: 0.8rem !important;
-        line-height: 1.45 !important;
+        font-size: 0.79rem !important;
+        line-height: 1.42 !important;
     }
 
     /* KPI Cards Grid */
@@ -571,7 +654,7 @@ st.markdown("""
         margin: 1.1rem 0 0.35rem 0;
     }
     .section-desc {
-        color: #64748B;
+        color: #475569;
         font-size: 0.88rem;
         line-height: 1.5;
         margin: 0 0 1rem 0;
@@ -877,13 +960,13 @@ with st.sidebar:
     <div class="brand-sidebar">
         <div style="display:flex; align-items:center; gap:9px;">
             <span class="sidebar-brand-mark"></span>
-            <h2 style='margin:0; font-weight:700; color:#172033; font-size:1.3rem; letter-spacing:-0.02em;'>DupDetector <span style="color:#315EAA;">AI</span></h2>
+            <h2 style='margin:0; font-weight:700; color:#172033; font-size:1.25rem; letter-spacing:-0.02em;'>DupDetector <span style="color:#315EAA;">AI</span></h2>
         </div>
-        <p style='margin:4px 0 0 0; color:#64748B; font-size:0.74rem; font-weight:500;'>Semantic Deduplication &amp; Review</p>
+        <p style='margin:3px 0 0 0; color:#475569; font-size:0.74rem; font-weight:500;'>Semantic Deduplication &amp; Review</p>
     </div>
+    <div class="sidebar-section-label">1. Data Input</div>
     """)
 
-    st.subheader("Data Input")
     option = st.radio(
         "Select Input Source",
         ["Manual Feed", "CSV Spreadsheet", "PDF Document"],
@@ -897,13 +980,13 @@ with st.sidebar:
         render_html("""
         <div class="input-card-header">
             <h4>Manual Text Input</h4>
-            <p>Enter one record per line. Blank lines are skipped automatically.</p>
+            <p>One record per line; blank lines are ignored.</p>
         </div>
         """)
         user_input = st.text_area(
             "Records Input",
             value="The weather is very sunny and warm today.\nIt is extremely bright, sunny, and warm outside.\nMachine learning models require a lot of computational power.\nTraining neural networks is computationally expensive.\nEl clima está muy soleado hoy.\nDesigning databases requires normal form scaling.",
-            height=175,
+            height=170,
             label_visibility="collapsed"
         )
         if user_input:
@@ -920,7 +1003,7 @@ with st.sidebar:
         render_html("""
         <div class="input-card-header">
             <h4>CSV File Upload</h4>
-            <p>Upload a UTF-8 .csv spreadsheet. The first column is extracted per row.</p>
+            <p>Upload a UTF-8 .csv file; the first column is parsed per row.</p>
         </div>
         """)
         file = st.file_uploader("Upload CSV File", type=["csv"], label_visibility="collapsed")
@@ -938,7 +1021,7 @@ with st.sidebar:
         render_html("""
         <div class="input-card-header">
             <h4>PDF Document Upload</h4>
-            <p>Upload a searchable .pdf document. Text lines are extracted across pages.</p>
+            <p>Upload a searchable .pdf document; text lines are extracted across pages.</p>
         </div>
         """)
         file = st.file_uploader("Upload PDF File", type=["pdf"], label_visibility="collapsed")
@@ -952,8 +1035,11 @@ with st.sidebar:
                 input_validation_error = True
                 st.error(f"{exc}")
 
-    st.markdown("<hr style='border-color: #E5E9F0; margin: 1.25rem 0 1rem 0;'>", unsafe_allow_html=True)
-    st.subheader("Analysis Settings")
+    render_html("""
+    <div class="sidebar-settings-divider">
+        <div class="sidebar-section-label" style="margin-top:0;">2. Analysis Settings</div>
+    </div>
+    """)
     threshold = st.slider(
         "Similarity Cutoff Threshold",
         min_value=0.0,
@@ -968,11 +1054,9 @@ with st.sidebar:
         value=False,
     )
     st.caption(
-        "Privacy notice: When unchecked, all analysis stays local using the multilingual model. "
-        "When checked, non-English or ambiguous lines may be sent to Google Translate; avoid submitting confidential data."
+        "Local-only when unchecked. If enabled, non-English lines may be sent to Google Translate; avoid confidential data."
     )
 
-    st.markdown("<div style='height: 0.6rem;'></div>", unsafe_allow_html=True)
     run_pipeline = st.button("Run Duplicate Analysis", type="primary", use_container_width=True)
 
 # 7. HEADER RENDER ENGINE
@@ -980,7 +1064,7 @@ def render_hero_header(stats_html=None):
     if stats_html is None:
         stats_html = """
         <div class="spec-card" style="border-top: 3px solid #315EAA !important;">
-            <div class="spec-value">MiniLM-L12-v2</div>
+            <div class="spec-value">MiniLM-L12</div>
             <div class="spec-label">Embedding Model</div>
         </div>
         <div class="spec-card" style="border-top: 3px solid #16845B !important;">
@@ -988,8 +1072,8 @@ def render_hero_header(stats_html=None):
             <div class="spec-label">Conflict Guard</div>
         </div>
         <div class="spec-card" style="border-top: 3px solid #B7791F !important;">
-            <div class="spec-value">Multilingual</div>
-            <div class="spec-label">EN / HI / MR / ES</div>
+            <div class="spec-value">EN / HI / MR</div>
+            <div class="spec-label">Languages</div>
         </div>
         """
     hero_html = f"""
@@ -1484,41 +1568,60 @@ else:
     render_hero_header()
 
     # 12. INITIAL WELCOME CANVAS
-    welcome_cols = st.columns([1.1, 0.9], gap="large")
+    welcome_cols = st.columns([1.08, 0.92], gap="medium")
 
     with welcome_cols[0]:
         render_html("""
         <div class="welcome-section">
             <h3 class="welcome-heading">How DupDetector AI Works</h3>
             <p class="welcome-desc">
-                Select an input source in the sidebar, review the similarity threshold, and run analysis to identify exact duplicates, semantic paraphrases, and records requiring human verification.
+                Select an input source in the sidebar, set the similarity cutoff, and run analysis to surface confirmed duplicates, critical-conflict blocks, and human-review pairs.
             </p>
             <div class="architecture-diagram-container">
-                <svg viewBox="0 0 580 180" width="100%" height="auto" style="display: block;">
-                    <path d="M 105 90 L 145 90" stroke="#CBD5E1" stroke-width="2" fill="none"/>
-                    <path d="M 245 90 L 285 90" stroke="#CBD5E1" stroke-width="2" fill="none"/>
-                    <path d="M 385 90 L 425 90" stroke="#CBD5E1" stroke-width="2" fill="none"/>
+                <svg viewBox="0 0 600 104" width="100%" height="auto" style="display: block;">
+                    <defs>
+                        <marker id="flow-arrow" markerWidth="6" markerHeight="6" refX="5" refY="3" orient="auto">
+                            <path d="M0,0 L6,3 L0,6 Z" fill="#94A3B8"/>
+                        </marker>
+                    </defs>
+                    <path d="M 122 52 L 150 52" stroke="#94A3B8" stroke-width="1.75" fill="none" marker-end="url(#flow-arrow)"/>
+                    <path d="M 274 52 L 302 52" stroke="#94A3B8" stroke-width="1.75" fill="none" marker-end="url(#flow-arrow)"/>
+                    <path d="M 426 52 L 454 52" stroke="#94A3B8" stroke-width="1.75" fill="none" marker-end="url(#flow-arrow)"/>
 
-                    <rect x="10" y="50" width="95" height="80" rx="10" fill="#FFFFFF" stroke="#E5E9F0" stroke-width="1.5"/>
-                    <text x="57" y="84" text-anchor="middle" fill="#172033" font-size="11" font-weight="600" font-family="Inter, sans-serif">1. Ingest</text>
-                    <text x="57" y="104" text-anchor="middle" fill="#64748B" font-size="9" font-family="Inter, sans-serif">Manual / CSV / PDF</text>
+                    <rect x="4" y="10" width="118" height="84" rx="8" fill="#FFFFFF" stroke="#E5E9F0" stroke-width="1.5"/>
+                    <text x="63" y="44" text-anchor="middle" fill="#172033" font-size="13" font-weight="600" font-family="Inter, sans-serif">1. Ingest</text>
+                    <text x="63" y="65" text-anchor="middle" fill="#475569" font-size="10.5" font-family="Inter, sans-serif">Manual / CSV / PDF</text>
 
-                    <rect x="145" y="50" width="100" height="80" rx="10" fill="#FFFFFF" stroke="#E5E9F0" stroke-width="1.5"/>
-                    <text x="195" y="84" text-anchor="middle" fill="#172033" font-size="11" font-weight="600" font-family="Inter, sans-serif">2. Embed</text>
-                    <text x="195" y="104" text-anchor="middle" fill="#64748B" font-size="9" font-family="Inter, sans-serif">MiniLM 384d Space</text>
+                    <rect x="156" y="10" width="118" height="84" rx="8" fill="#FFFFFF" stroke="#E5E9F0" stroke-width="1.5"/>
+                    <text x="215" y="44" text-anchor="middle" fill="#172033" font-size="13" font-weight="600" font-family="Inter, sans-serif">2. Embed</text>
+                    <text x="215" y="65" text-anchor="middle" fill="#475569" font-size="10.5" font-family="Inter, sans-serif">MiniLM 384-D Space</text>
 
-                    <rect x="285" y="50" width="100" height="80" rx="10" fill="#FFFFFF" stroke="#E5E9F0" stroke-width="1.5"/>
-                    <text x="335" y="84" text-anchor="middle" fill="#315EAA" font-size="11" font-weight="600" font-family="Inter, sans-serif">3. Hybrid Check</text>
-                    <text x="335" y="104" text-anchor="middle" fill="#64748B" font-size="9" font-family="Inter, sans-serif">Entities &amp; Conflicts</text>
+                    <rect x="308" y="10" width="118" height="84" rx="8" fill="#FFFFFF" stroke="#315EAA" stroke-width="1.5"/>
+                    <text x="367" y="44" text-anchor="middle" fill="#315EAA" font-size="13" font-weight="600" font-family="Inter, sans-serif">3. Hybrid</text>
+                    <text x="367" y="65" text-anchor="middle" fill="#475569" font-size="10.5" font-family="Inter, sans-serif">Entities &amp; Conflicts</text>
 
-                    <rect x="425" y="50" width="145" height="80" rx="10" fill="#F3F6FC" stroke="#315EAA" stroke-width="1.5"/>
-                    <text x="497" y="84" text-anchor="middle" fill="#172033" font-size="11" font-weight="600" font-family="Inter, sans-serif">4. Triage Output</text>
-                    <text x="497" y="104" text-anchor="middle" fill="#16845B" font-size="9" font-weight="600" font-family="Inter, sans-serif">Clusters · Graph · Review</text>
+                    <rect x="460" y="10" width="136" height="84" rx="8" fill="#F3F6FC" stroke="#315EAA" stroke-width="1.5"/>
+                    <text x="528" y="44" text-anchor="middle" fill="#172033" font-size="13" font-weight="600" font-family="Inter, sans-serif">4. Triage</text>
+                    <text x="528" y="65" text-anchor="middle" fill="#16845B" font-size="10.5" font-weight="600" font-family="Inter, sans-serif">Clusters &amp; Review</text>
                 </svg>
             </div>
-            <div style="background: #F3F6FC; border: 1px solid #D5E0F2; border-radius: 8px; padding: 0.9rem 1rem; margin-top: 1.15rem;">
-                <p style="color: #315EAA; font-size: 0.84rem; font-weight: 600; margin: 0 0 3px 0;">Getting Started</p>
-                <p style="color: #475569; font-size: 0.82rem; margin: 0; line-height: 1.45;">
+            <div class="welcome-quick-facts">
+                <div class="quick-fact-item">
+                    <div class="quick-fact-label">Input Sources</div>
+                    <div class="quick-fact-value">Manual, CSV, PDF</div>
+                </div>
+                <div class="quick-fact-item">
+                    <div class="quick-fact-label">Default Cutoff</div>
+                    <div class="quick-fact-value">0.75 Hybrid Score</div>
+                </div>
+                <div class="quick-fact-item">
+                    <div class="quick-fact-label">Data Handling</div>
+                    <div class="quick-fact-value">Local by Default</div>
+                </div>
+            </div>
+            <div style="background: #F3F6FC; border: 1px solid #D5E0F2; border-radius: 8px; padding: 0.78rem 0.95rem; margin-top: 0.85rem;">
+                <p style="color: #315EAA; font-size: 0.82rem; font-weight: 600; margin: 0 0 2px 0;">Getting Started</p>
+                <p style="color: #475569; font-size: 0.8rem; margin: 0; line-height: 1.45;">
                     Click <strong>Run Duplicate Analysis</strong> in the sidebar to inspect the sample records across clusters, graph topology, and pair diagnostics.
                 </p>
             </div>
@@ -1534,7 +1637,7 @@ else:
                 <div class="feature-icon">ML</div>
                 <div class="feature-text">
                     <h4>Native Multilingual Semantics</h4>
-                    <p>Evaluates English, Hindi, Marathi, and mixed text directly in local embedding space with optional opt-in translation.</p>
+                    <p>Evaluates English, Hindi, Marathi, and mixed text in local vector space with optional opt-in translation.</p>
                 </div>
             </div>
 
@@ -1542,7 +1645,7 @@ else:
                 <div class="feature-icon">CG</div>
                 <div class="feature-text">
                     <h4>Conflict &amp; Entity Protection</h4>
-                    <p>Flags conflicting numbers, dates, negations, event order reversals, and distinct entity names before grouping.</p>
+                    <p>Blocks mismatched numbers, dates, negations, event order reversals, and distinct entity names before grouping.</p>
                 </div>
             </div>
 
@@ -1550,7 +1653,7 @@ else:
                 <div class="feature-icon">HR</div>
                 <div class="feature-text">
                     <h4>Candidate Human Review Queue</h4>
-                    <p>Separates borderline paraphrases from confirmed duplicates with explicit reasons and zero auto-grouping.</p>
+                    <p>Separates borderline paraphrases from confirmed duplicates with explicit review reasons and zero auto-grouping.</p>
                 </div>
             </div>
 
@@ -1558,7 +1661,7 @@ else:
                 <div class="feature-icon">NG</div>
                 <div class="feature-text">
                     <h4>Scalable Network &amp; Matrix Views</h4>
-                    <p>Visualizes high-priority clusters with responsive node/edge caps while computing KPIs over the full dataset.</p>
+                    <p>Renders high-priority cluster graphs under strict node/edge caps while computing KPIs over all records.</p>
                 </div>
             </div>
         </div>
