@@ -50,6 +50,8 @@ _PENALTY_BY_TYPE = {
     "numeric_difference": 0.30,
     "entity_difference": 0.30,
     "negation_polarity_difference": 0.35,
+    "relationship_role_difference": 0.35,
+    "event_order_difference": 0.35,
 }
 _MAX_TOTAL_PENALTY = 0.55
 
@@ -164,10 +166,11 @@ _CANONICAL_LOCATIONS = {
     "bengaluru": "bengaluru", "bangalore": "bengaluru", "बेंगलुरु": "bengaluru", "बंगळुरू": "bengaluru",
     "hyderabad": "hyderabad", "हैदराबाद": "hyderabad",
     "mumbai": "mumbai", "मुंबई": "mumbai",
-    "delhi": "delhi", "दिल्ली": "delhi", "new delhi": "delhi",
+    "delhi": "delhi", "दिल्ली": "delhi", "new delhi": "delhi", "नई दिल्ली": "delhi",
     "pune": "pune", "पुणे": "pune",
     "nashik": "nashik", "नाशिक": "nashik",
     "nagpur": "nagpur", "नागपूर": "nagpur", "नागपुर": "nagpur",
+    "kolhapur": "kolhapur", "कोल्हापूर": "kolhapur", "कोल्हापुर": "kolhapur",
     "noida": "noida", "नोएडा": "noida",
     "chennai": "chennai", "चेन्नई": "chennai",
     "kolkata": "kolkata", "कोलकाता": "kolkata",
@@ -177,6 +180,16 @@ _CANONICAL_LOCATIONS = {
     "surat": "surat", "सूरत": "surat", "सुरत": "surat",
     "lucknow": "lucknow", "लखनऊ": "lucknow",
     "indore": "indore", "इंदौर": "indore",
+    "bhopal": "bhopal", "भोपाल": "bhopal",
+    "vadodara": "vadodara", "वडोदरा": "vadodara",
+    "kochi": "kochi", "कोच्ची": "kochi",
+    "chandigarh": "chandigarh", "चंडीगढ़": "chandigarh",
+    "gurugram": "gurugram", "gurgaon": "gurugram", "गुरुग्राम": "gurugram",
+    "patna": "patna", "पटना": "patna",
+    "kanpur": "kanpur", "कानपुर": "kanpur",
+    "solapur": "solapur", "सोलापूर": "solapur",
+    "satara": "satara", "सातारा": "satara",
+    "amravati": "amravati", "अमरावती": "amravati",
 }
 
 _COMMON_NON_ENTITY_CAPITALIZED = frozenset({
@@ -205,6 +218,49 @@ _ORG_INDICATOR_WORDS = frozenset({
     "university", "institute", "ministry", "department", "agency",
     "technologies", "solutions", "systems", "group", "associates",
     "enterprises", "motors", "pharma", "labs", "industries", "services",
+    "service", "platform", "portal", "gateway", "module", "engine",
+})
+
+_DEVANAGARI_ORG_SUFFIXES = (
+    "ट्रांसपोर्ट कंपनी",
+    "कंपनी",
+    "ट्रांसपोर्ट",
+    "लॉजिस्टिक्स",
+    "सिस्टम्स",
+    "टेक्नॉलॉजीज",
+    "टेक्नोलॉजीज",
+    "सॉल्यूशंस",
+    "सोल्युशन्स",
+    "सर्व्हिसेस",
+    "सर्विसेज",
+    "एंटरप्रायझेस",
+    "एंटरप्राइजेज",
+    "फायनान्स",
+    "फाइनेंस",
+    "इंडस्ट्रीज",
+    "मोटर्स",
+    "फार्मा",
+    "लिमिटेड",
+    "कॉर्पोरेशन",
+    "कार्पोरेशन",
+    "बँक",
+    "बैंक",
+)
+
+_DEVANAGARI_NON_ENTITY_TOKENS = frozenset({
+    "मुख्य", "नए", "नवीन", "जुने", "सभी", "सर्व", "इस", "या", "त्या", "एका", "एक",
+    "किसी", "कोई", "प्रमुख", "क्षेत्रीय", "पश्चिम", "पूर्व", "उत्तर", "दक्षिण",
+    "केंद्रीय", "राष्ट्रीय", "वार्षिक", "मासिक", "दैनिक", "नियोजित", "प्रलंबित",
+    "कर्मचारी", "कर्मचाऱ्यांना", "ग्राहक", "ग्राहकांना", "प्रबंधक", "अधिकारी",
+    "विभाग", "टीम", "प्रणाली", "केंद्र", "सेवा", "ठेका", "करार", "खाता",
+    "को", "के", "का", "की", "में", "से", "पर", "ने", "सोबत", "द्वारे", "साठी",
+    "ला", "आणि", "व", "तसेच", "अंतर्गत", "हे", "हा", "ही", "ते",
+    "होने", "पहले", "बाद", "करने", "उनके", "इनके", "अपने", "हमारे", "त्यांचे",
+    "त्यांच्या", "आपल्या", "देणारे", "घेणारे", "केलेल्या", "असलेल्या", "होणाऱ्या",
+})
+
+_DEVANAGARI_BANK_GENERIC_FOLLOWERS = frozenset({
+    "खाता", "खाते", "खात्या", "खात्यात", "विवरण", "तपशील", "बैलेंस", "अकाउंट", "चेक",
 })
 
 _GENERIC_TITLE_WORDS = frozenset({
@@ -243,6 +299,8 @@ _ANTONYM_PAIRS = (
     ({"grant", "granted", "allow", "allowed", "permit", "permitted"}, {"revoke", "revoked", "deny", "denied", "prohibit", "prohibited", "forbid", "forbidden"}),
     ({"pass", "passed"}, {"fail", "failed"}),
     ({"succeed", "succeeded", "success"}, {"fail", "failed", "failure"}),
+    ({"close", "closed"}, {"reopen", "reopened"}),
+    ({"complete", "completed", "finished"}, {"pending", "incomplete", "unfinished"}),
     ({"waive", "waived", "free"}, {"charge", "charged"}),
     ({"rise", "rises", "rose", "above", "increase", "increases", "increased"}, {"drop", "drops", "dropped", "below", "decrease", "decreases", "decreased", "reduce", "reduces", "reduced"}),
     ({"receive", "received", "inbound"}, {"ship", "shipped", "outbound", "dispatch", "dispatched"}),
@@ -575,10 +633,232 @@ def _extract_numeric_quantities(text, excluded_spans):
     return quantities
 
 
+_EVENT_CLAUSE_STOPWORDS = frozenset({
+    "the", "a", "an", "is", "are", "was", "were", "be", "been", "being",
+    "must", "should", "shall", "will", "would", "can", "could", "may", "might",
+    "to", "in", "on", "of", "for", "with", "by", "from", "at", "as", "it",
+    "that", "this", "these", "those", "all", "every", "each", "only", "then",
+    "का", "की", "के", "को", "से", "में", "पर", "ने", "है", "हैं", "होगा",
+    "होगी", "होना", "करना", "करने", "लेना", "लेने", "देना", "आवश्यक", "जरूरी",
+    "आहे", "आहेत", "केली", "केला", "केले", "जाईल", "जाते", "होते", "असते",
+    "ते", "त्या", "हा", "ही", "हे", "सर्व", "नवीन", "आधी", "नंतर",
+})
+
+_ROLE_STOPWORDS = frozenset({
+    "the", "a", "an", "this", "that", "all", "any", "our", "their", "its",
+    "एक", "इस", "उस", "सभी", "सर्व", "त्या", "या",
+})
+
+
+def _clean_role_phrase(raw_phrase):
+    """Normalize an actor/recipient phrase into comparable stem tokens."""
+    cleaned = re.sub(r"[^\w\s\u0900-\u097F-]", " ", raw_phrase.lower())
+    tokens = []
+    for tok in cleaned.split():
+        if tok in _ROLE_STOPWORDS:
+            continue
+        # Light Marathi/Hindi oblique stem normalization for role nouns
+        if not tok.isascii() and len(tok) > 4:
+            if tok.endswith("्या"):
+                tok = tok[:-2]
+            elif tok.endswith("ा"):
+                tok = tok[:-1]
+        tokens.append(tok)
+    return tuple(tokens)
+
+
+def _roles_overlap_ratio(role_a, role_b):
+    if not role_a or not role_b:
+        return 0.0
+    set_a = set(role_a)
+    set_b = set(role_b)
+    return len(set_a & set_b) / min(len(set_a), len(set_b))
+
+
+def _extract_role_relations(text):
+    """Extract canonical directional actor-counterparty role tuples across EN, HI, MR."""
+    relations = []
+    for sentence in re.split(r"[.;।!?]+", text):
+        sent = sentence.strip()
+        if not sent:
+            continue
+        low = sent.lower()
+
+        # English passive transfer: "<obj> assigned/sent/escalated to <target> by <agent>"
+        m = re.search(
+            r"\b(?:assigned|escalated|sent|submitted|issued|delegated|delivered)\s+to\s+([^,]+?)\s+by\s+([^,]+)$",
+            low,
+        )
+        if m:
+            target = _clean_role_phrase(m.group(1))
+            agent = _clean_role_phrase(m.group(2))
+            if agent and target and agent != target:
+                relations.append(("transfer", agent, target))
+            continue
+
+        # English active transfer: "<actor> sent/submitted/issued/... to/for <target>"
+        m = re.match(
+            r"^(.+?)\s+\b(?:sent|send|submitted|submit|forwarded|forward|issued|issue|delivered|deliver|shipped|ship|transferred|transfer|assigned|assign|escalated|escalate|paid|granted)\b\s+.+?\b(?:to|for)\s+(.+)$",
+            low,
+        )
+        if m:
+            actor = _clean_role_phrase(m.group(1))
+            target = _clean_role_phrase(m.group(2))
+            if actor and target and len(actor) <= 5 and len(target) <= 5 and actor != target:
+                relations.append(("transfer", actor, target))
+            continue
+
+        # English receive (converse of transfer): "<receiver> received/obtained ... from <source>" => source -> receiver
+        m = re.match(
+            r"^(.+?)\s+\b(?:received|receive|obtained|obtain|collected|collect)\b\s+.+?\bfrom\s+(.+)$",
+            low,
+        )
+        if m:
+            receiver = _clean_role_phrase(m.group(1))
+            source = _clean_role_phrase(m.group(2))
+            if receiver and source and len(receiver) <= 5 and len(source) <= 5 and receiver != source:
+                relations.append(("transfer", source, receiver))
+            continue
+
+        # English request: "<requester> requested/asked/demanded ... from <source>"
+        m = re.match(
+            r"^(.+?)\s+\b(?:requested|request|asked|ask|demanded|demand)\b\s+.+?\bfrom\s+(.+)$",
+            low,
+        )
+        if m:
+            requester = _clean_role_phrase(m.group(1))
+            source = _clean_role_phrase(m.group(2))
+            if requester and source and len(requester) <= 5 and len(source) <= 5 and requester != source:
+                relations.append(("request", requester, source))
+            continue
+
+        # Hindi ergative: "<actor> ने <counterparty> से/को <rest>"
+        m = re.match(r"^(.+?)\s+ने\s+(.+?)\s+(?:से|को)\s+(.+)$", sent)
+        if m:
+            actor = _clean_role_phrase(m.group(1))
+            other = _clean_role_phrase(m.group(2))
+            tail = m.group(3)
+            if actor and other and len(actor) <= 5 and len(other) <= 5 and actor != other:
+                if any(v in tail for v in ("प्राप्त", "हासिल", "मिली", "मिला", "लिया", "ली")):
+                    relations.append(("transfer", other, actor))
+                elif any(v in tail for v in ("मांग", "माँगा", "माँगी", "अनुरोध")):
+                    relations.append(("request", actor, other))
+                elif any(v in tail for v in ("भेज", "दिया", "दी", "जारी", "सौंपा", "सौंपी")):
+                    relations.append(("transfer", actor, other))
+            continue
+
+        # Marathi ergative: "<actor>ने <counterparty>(कडे|ला|पासून) <rest>"
+        m = re.match(r"^(.+?)ने\s+(.+?)(?:कडे|ला|पासून)\s+(.+)$", sent)
+        if m:
+            actor = _clean_role_phrase(m.group(1))
+            other = _clean_role_phrase(m.group(2))
+            tail = m.group(3)
+            if actor and other and len(actor) <= 5 and len(other) <= 5 and actor != other:
+                if any(v in tail for v in ("मागणी", "विनंती")):
+                    relations.append(("request", actor, other))
+                elif any(v in tail for v in ("मिळाल", "प्राप्त", "घेतल")):
+                    relations.append(("transfer", other, actor))
+                elif any(v in tail for v in ("पाठव", "दिल", "सुपूर्द", "सोपव")):
+                    relations.append(("transfer", actor, other))
+
+    return tuple(relations)
+
+
+def _detect_role_conflict(rels_a, rels_b):
+    """Return (detail_a, detail_b) if actor/recipient roles are explicitly swapped."""
+    for kind_a, a1, a2 in rels_a:
+        for kind_b, b1, b2 in rels_b:
+            if kind_a != kind_b:
+                continue
+            cross_1 = _roles_overlap_ratio(a1, b2)
+            cross_2 = _roles_overlap_ratio(a2, b1)
+            same_1 = _roles_overlap_ratio(a1, b1)
+            same_2 = _roles_overlap_ratio(a2, b2)
+            if cross_1 >= 0.5 and cross_2 >= 0.5 and same_1 < 0.5 and same_2 < 0.5:
+                return f"{' '.join(a1)} -> {' '.join(a2)}", f"{' '.join(b1)} -> {' '.join(b2)}"
+    return None
+
+
+def _tokenize_event_clause(clause):
+    cleaned = re.sub(r"[^\w\s\u0900-\u097F-]", " ", clause.lower())
+    return frozenset(
+        tok for tok in cleaned.split()
+        if len(tok) > 1 and tok not in _EVENT_CLAUSE_STOPWORDS
+    )
+
+
+def _extract_event_orders(text):
+    """Extract canonical (earlier_tokens, later_tokens) event sequence pairs."""
+    orders = []
+    for sentence in re.split(r"[.;।!?]+", text):
+        sent = sentence.strip()
+        if not sent:
+            continue
+        low = sent.lower()
+        earlier, later = None, None
+
+        # English fronted temporal clause: "Before/After X, Y"
+        m = re.match(r"^(?:before|prior to|ahead of)\s+([^,]+?),\s*(.+)$", low)
+        if m:
+            earlier, later = m.group(2), m.group(1)
+        elif (m := re.match(r"^(?:after|following)\s+([^,]+?),\s*(.+)$", low)):
+            earlier, later = m.group(1), m.group(2)
+        # English medial temporal connective: "X before/after Y"
+        elif (m := re.match(r"^(.+?)\s+\b(?:before|prior to|ahead of)\b\s+(.+)$", low)):
+            earlier, later = m.group(1), m.group(2)
+        elif (m := re.match(r"^(.+?)\s+\b(?:after|following)\b\s+(.+)$", low)):
+            earlier, later = m.group(2), m.group(1)
+        # Hindi: "<later> से पहले/पूर्व <earlier>" or "<earlier> के बाद/पश्चात <later>"
+        elif (m := re.match(r"^(.+?)\s+(?:से\s+पहले|से\s+पूर्व)\s+(.+)$", sent)):
+            earlier, later = m.group(2), m.group(1)
+        elif (m := re.match(r"^(.+?)\s+(?:होने\s+के\s+बाद|के\s+बाद|के\s+पश्चात)\s+(.+)$", sent)):
+            earlier, later = m.group(1), m.group(2)
+        # Marathi: "<later> आधी/पूर्वी/अगोदर <earlier>" or "<earlier> झाल्यानंतर/नंतर <later>"
+        elif (m := re.match(r"^(.+?)\s+(?:च्या\s+आधी|च्या\s+पूर्वी|च्या\s+अगोदर|आधी|पूर्वी|अगोदर)\s+(.+)$", sent)):
+            earlier, later = m.group(2), m.group(1)
+        elif (m := re.match(r"^(.+?)(?:झाल्यानंतर|\s+नंतर)\s+(.+)$", sent)):
+            earlier, later = m.group(1), m.group(2)
+
+        if earlier and later:
+            t1 = _tokenize_event_clause(earlier)
+            t2 = _tokenize_event_clause(later)
+            if t1 and t2 and t1 != t2:
+                orders.append((t1, t2))
+    return tuple(orders)
+
+
+def _clause_overlap(tokens_a, tokens_b):
+    if not tokens_a or not tokens_b:
+        return 0.0
+    return len(tokens_a & tokens_b) / min(len(tokens_a), len(tokens_b))
+
+
+def _detect_event_order_conflict(orders_a, orders_b):
+    """Return (detail_a, detail_b) if two event sequences are symmetrically inverted."""
+    for e1_a, e2_a in orders_a:
+        for e1_b, e2_b in orders_b:
+            cross_1 = _clause_overlap(e1_a, e2_b)
+            cross_2 = _clause_overlap(e2_a, e1_b)
+            para_1 = _clause_overlap(e1_a, e1_b)
+            para_2 = _clause_overlap(e2_a, e2_b)
+            if (
+                cross_1 >= 0.45
+                and cross_2 >= 0.45
+                and cross_1 > para_1
+                and cross_2 > para_2
+            ):
+                return (
+                    f"{' '.join(sorted(e1_a)[:3])} -> {' '.join(sorted(e2_a)[:3])}",
+                    f"{' '.join(sorted(e1_b)[:3])} -> {' '.join(sorted(e2_b)[:3])}",
+                )
+    return None
+
+
 def _extract_entities(text):
-    """Extract canonical locations and reliable multi-word organization names."""
+    """Extract canonical locations, organizations, products/services, and person names across EN, HI, MR."""
     locations = set()
     organizations = set()
+    persons = set()
     lower = text.lower()
 
     # Known locations across English, Hindi, and Marathi
@@ -589,7 +869,27 @@ def _extract_entities(text):
         elif loc_variant in text:
             locations.add(f"loc:{canonical}")
 
-    # Multi-word capitalized organization phrases while filtering generic titles/headers
+    # Contextual English locations (e.g., "hub in Kochi", "office at Vadodara")
+    for m in re.finditer(
+        r"\b(?:located|based|hub|office|branch|plant|depot|facility|warehouse)\s+(?:in|at|near)\s+([A-Z][A-Za-z-]+(?:\s+[A-Z][A-Za-z-]+)?)\b",
+        text,
+    ):
+        cand = m.group(1).strip()
+        if cand not in _COMMON_NON_ENTITY_CAPITALIZED and cand.lower() not in _GENERIC_TITLE_WORDS:
+            canonical = _CANONICAL_LOCATIONS.get(cand.lower(), cand.lower())
+            locations.add(f"loc:{canonical}")
+
+    # Contextual Hindi/Marathi locations (e.g., "कोल्हापूर विभागातील", "लखनऊ क्षेत्रीय कार्यालय")
+    for m in re.finditer(
+        r"([\u0900-\u097F]{2,})\s+(?:क्षेत्रीय\s+कार्यालय|विभाग(?:ातील|ात|ाचे|ीय)?|कार्यालय(?:ात|ाचे)?|शाखा|जिल्हा|जिले|शहर|येथे)",
+        text,
+    ):
+        cand = m.group(1).strip()
+        if cand not in _DEVANAGARI_NON_ENTITY_TOKENS:
+            canonical = _CANONICAL_LOCATIONS.get(cand, cand)
+            locations.add(f"loc:{canonical}")
+
+    # English multi-word capitalized organization / service phrases
     org_pat = r"\b([A-Z][A-Za-z0-9]+(?:\s+[A-Z][A-Za-z0-9]+)+)\b"
     for m in re.finditer(org_pat, text):
         words = m.group(1).split()
@@ -598,16 +898,73 @@ def _extract_entities(text):
         if len(words) < 2:
             continue
         low_words = [w.lower() for w in words]
-        # Skip multi-word generic document titles/roles unless an org suffix/preposition confirms it
         if all(w in _GENERIC_TITLE_WORDS or w.title() in _COMMON_NON_ENTITY_CAPITALIZED for w in low_words):
             continue
-        prefix_window = lower[max(0, m.start() - 16):m.start()]
+        prefix_window = lower[max(0, m.start() - 22):m.start()]
         has_org_indicator = any(w in _ORG_INDICATOR_WORDS for w in low_words)
-        has_org_prep = bool(re.search(r"\b(?:with|to|from|by|at|for|via|issued|signed)\s+$", prefix_window))
+        has_org_prep = bool(
+            re.search(r"\b(?:with|to|from|by|at|for|via|issued|signed)(?:\s+(?:the|a|an))?\s+$", prefix_window)
+        )
         if has_org_indicator or has_org_prep:
             organizations.add(f"org:{' '.join(low_words)}")
 
-    return locations, organizations
+    # English person names (assignee / reviewer / actor cues and subject action verbs)
+    person_cue_pat = (
+        r"\b(?:assigned to|escalated to|reported to|approved by|reviewed by|"
+        r"managed by|handled by|submitted by|requested by|created by|contact|assignee)\s+"
+        r"([A-Z][a-z]+(?:\s+[A-Z][a-z]+){1,2})\b"
+    )
+    for m in re.finditer(person_cue_pat, text):
+        pwords = m.group(1).split()
+        low_p = [w.lower() for w in pwords]
+        if (
+            all(w not in _ORG_INDICATOR_WORDS and w not in _GENERIC_TITLE_WORDS and w not in _CANONICAL_LOCATIONS for w in low_p)
+            and pwords[0] not in _COMMON_NON_ENTITY_CAPITALIZED
+        ):
+            persons.add(f"person:{' '.join(low_p)}")
+
+    person_subj_pat = (
+        r"(?:^|[.!?]\s+)([A-Z][a-z]+(?:\s+[A-Z][a-z]+){1,2})\s+"
+        r"(?:approved|reviewed|submitted|requested|rejected|assigned|escalated|sent|received|signed|confirmed|completed|verified)\b"
+    )
+    for m in re.finditer(person_subj_pat, text):
+        pwords = m.group(1).split()
+        low_p = [w.lower() for w in pwords]
+        if (
+            all(w not in _ORG_INDICATOR_WORDS and w not in _GENERIC_TITLE_WORDS and w not in _CANONICAL_LOCATIONS for w in low_p)
+            and pwords[0] not in _COMMON_NON_ENTITY_CAPITALIZED
+        ):
+            persons.add(f"person:{' '.join(low_p)}")
+
+    # Hindi/Marathi organization names anchored by business/org suffixes
+    suffix_alt = "|".join(re.escape(s) for s in _DEVANAGARI_ORG_SUFFIXES)
+    dev_org_pat = rf"((?:[\u0900-\u097F]+\s+){{1,3}}?(?:{suffix_alt}))(?![\w\u0900-\u097F])"
+    for m in re.finditer(dev_org_pat, text):
+        tokens = m.group(1).split()
+        # Strip leading generic modifiers/postpositions while preserving the org suffix
+        suffix_word_count = 2 if m.group(1).endswith("ट्रांसपोर्ट कंपनी") else 1
+        prefix_tokens = tokens[:-suffix_word_count]
+        while prefix_tokens and prefix_tokens[0] in _DEVANAGARI_NON_ENTITY_TOKENS:
+            prefix_tokens = prefix_tokens[1:]
+        if prefix_tokens and not any(tok in _DEVANAGARI_NON_ENTITY_TOKENS for tok in prefix_tokens):
+            suffix_tok = tokens[-1]
+            if suffix_tok in ("बैंक", "बँक"):
+                after_words = text[m.end():].strip().split()
+                if after_words and after_words[0].strip(".,।!?") in _DEVANAGARI_BANK_GENERIC_FOLLOWERS:
+                    continue
+            full_org = " ".join(prefix_tokens + tokens[-suffix_word_count:])
+            organizations.add(f"org:{full_org}")
+
+    # Hindi/Marathi person names before assignee/agent markers
+    for m in re.finditer(
+        r"([\u0900-\u097F]{2,}\s+[\u0900-\u097F]{2,})\s+(?:यांनी|यांना|यांच्याकडे|द्वारा)\b",
+        text,
+    ):
+        ptoks = m.group(1).split()
+        if all(t not in _DEVANAGARI_NON_ENTITY_TOKENS for t in ptoks):
+            persons.add(f"person:{' '.join(ptoks)}")
+
+    return locations, organizations, persons
 
 
 def _polarity_profile(text):
@@ -653,6 +1010,9 @@ class RecordFeatures:
     explicit_neg: int
     implicit_neg: int
     privative_neg: int = 0
+    persons: frozenset[str] = frozenset()
+    role_relations: tuple = ()
+    event_orders: tuple = ()
 
 
 _SCORE_OVERSHOOT_TOLERANCE = 1e-5
@@ -683,8 +1043,10 @@ def extract_record_features(text):
     ids, id_spans = _extract_identifiers(text)
     dates, weekdays, date_spans = _extract_dates(text)
     nums = _extract_numeric_quantities(text, id_spans + date_spans)
-    locs, orgs = _extract_entities(text)
+    locs, orgs, persons = _extract_entities(text)
     pol_tokens, exp_neg, imp_neg, priv_neg = _polarity_profile(text)
+    role_rels = _extract_role_relations(text)
+    ev_orders = _extract_event_orders(text)
     return RecordFeatures(
         text=text,
         cleaned=clean_text(text),
@@ -698,6 +1060,9 @@ def extract_record_features(text):
         explicit_neg=exp_neg,
         implicit_neg=imp_neg,
         privative_neg=priv_neg,
+        persons=frozenset(persons),
+        role_relations=role_rels,
+        event_orders=ev_orders,
     )
 
 
@@ -822,11 +1187,14 @@ def compute_feature_adjustment_summary(feat_a, feat_b):
 
     loc_conflict = bool((feat_a.locations - feat_b.locations) and (feat_b.locations - feat_a.locations))
     org_conflict = bool((feat_a.organizations - feat_b.organizations) and (feat_b.organizations - feat_a.organizations))
-    if loc_conflict or org_conflict:
+    person_conflict = bool((feat_a.persons - feat_b.persons) and (feat_b.persons - feat_a.persons))
+    if loc_conflict or org_conflict or person_conflict:
         penalty_sum += _PENALTY_BY_TYPE["entity_difference"]
         has_signals = True
-    elif (feat_a.locations and not feat_a.locations.isdisjoint(feat_b.locations)) or (
-        feat_a.organizations and not feat_a.organizations.isdisjoint(feat_b.organizations)
+    elif (
+        (feat_a.locations and not feat_a.locations.isdisjoint(feat_b.locations))
+        or (feat_a.organizations and not feat_a.organizations.isdisjoint(feat_b.organizations))
+        or (feat_a.persons and not feat_a.persons.isdisjoint(feat_b.persons))
     ):
         has_anchors = True
 
@@ -836,6 +1204,16 @@ def compute_feature_adjustment_summary(feat_a, feat_b):
     ):
         penalty_sum += _PENALTY_BY_TYPE["negation_polarity_difference"]
         has_signals = True
+
+    if feat_a.role_relations and feat_b.role_relations:
+        if _detect_role_conflict(feat_a.role_relations, feat_b.role_relations) is not None:
+            penalty_sum += _PENALTY_BY_TYPE["relationship_role_difference"]
+            has_signals = True
+
+    if feat_a.event_orders and feat_b.event_orders:
+        if _detect_event_order_conflict(feat_a.event_orders, feat_b.event_orders) is not None:
+            penalty_sum += _PENALTY_BY_TYPE["event_order_difference"]
+            has_signals = True
 
     return min(_MAX_TOTAL_PENALTY, penalty_sum), has_anchors, has_signals
 
@@ -908,7 +1286,8 @@ def compare_record_features(feat_a, feat_b):
 
     loc_conflict = bool((feat_a.locations - feat_b.locations) and (feat_b.locations - feat_a.locations))
     org_conflict = bool((feat_a.organizations - feat_b.organizations) and (feat_b.organizations - feat_a.organizations))
-    if loc_conflict or org_conflict:
+    person_conflict = bool((feat_a.persons - feat_b.persons) and (feat_b.persons - feat_a.persons))
+    if loc_conflict or org_conflict or person_conflict:
         ents_det_a = []
         ents_det_b = []
         if loc_conflict:
@@ -917,6 +1296,9 @@ def compare_record_features(feat_a, feat_b):
         if org_conflict:
             ents_det_a.extend(sorted(feat_a.organizations - feat_b.organizations))
             ents_det_b.extend(sorted(feat_b.organizations - feat_a.organizations))
+        if person_conflict:
+            ents_det_a.extend(sorted(feat_a.persons - feat_b.persons))
+            ents_det_b.extend(sorted(feat_b.persons - feat_a.persons))
         signals.append(
             DifferenceSignal(
                 signal_type="entity_difference",
@@ -924,11 +1306,17 @@ def compare_record_features(feat_a, feat_b):
                 detail_a=", ".join(ents_det_a),
                 detail_b=", ".join(ents_det_b),
                 penalty=_PENALTY_BY_TYPE["entity_difference"],
-                explanation="Named locations or organizations differ between the two records.",
+                explanation="Named locations, organizations, or persons differ between the two records.",
             )
         )
     else:
-        matched_anchors.extend(sorted((feat_a.locations & feat_b.locations) | (feat_a.organizations & feat_b.organizations)))
+        matched_anchors.extend(
+            sorted(
+                (feat_a.locations & feat_b.locations)
+                | (feat_a.organizations & feat_b.organizations)
+                | (feat_a.persons & feat_b.persons)
+            )
+        )
 
     pol_diff = _detect_polarity_difference_from_profiles(
         (feat_a.polarity_tokens, feat_a.explicit_neg, feat_a.implicit_neg, feat_a.privative_neg),
@@ -946,6 +1334,34 @@ def compare_record_features(feat_a, feat_b):
                 explanation=f"Negation or polarity reversal detected ({reason}).",
             )
         )
+
+    if feat_a.role_relations and feat_b.role_relations:
+        role_diff = _detect_role_conflict(feat_a.role_relations, feat_b.role_relations)
+        if role_diff is not None:
+            signals.append(
+                DifferenceSignal(
+                    signal_type="relationship_role_difference",
+                    severity="critical",
+                    detail_a=role_diff[0],
+                    detail_b=role_diff[1],
+                    penalty=_PENALTY_BY_TYPE["relationship_role_difference"],
+                    explanation="Actor and recipient or directional relationship roles are reversed.",
+                )
+            )
+
+    if feat_a.event_orders and feat_b.event_orders:
+        order_diff = _detect_event_order_conflict(feat_a.event_orders, feat_b.event_orders)
+        if order_diff is not None:
+            signals.append(
+                DifferenceSignal(
+                    signal_type="event_order_difference",
+                    severity="critical",
+                    detail_a=order_diff[0],
+                    detail_b=order_diff[1],
+                    penalty=_PENALTY_BY_TYPE["event_order_difference"],
+                    explanation="Temporal event sequence or execution order is reversed.",
+                )
+            )
 
     return tuple(signals), tuple(matched_anchors)
 
