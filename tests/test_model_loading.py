@@ -126,7 +126,7 @@ class TestAppModelLifecycleIntegration(unittest.TestCase):
             self.assertEqual(list(at.exception), [])
             self.assertEqual(
                 list(at.radio[0].options),
-                ["CSV Spreadsheet", "PDF Document", "Manual Text"],
+                ["CSV", "PDF", "Text"],
             )
 
             # Navigation across input channels stays functional

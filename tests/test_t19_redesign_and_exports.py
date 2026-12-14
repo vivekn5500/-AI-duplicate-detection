@@ -204,18 +204,15 @@ class TestT19NavigationAndWorkflow(unittest.TestCase):
             at = AppTest.from_file(APP_PATH, default_timeout=30)
             at.run()
 
-            # 1) First screen matches T-21A heading, subtitle, zero sidebar, and 3 input choices
+            # 1) First screen matches T-21A.1 heading, subtitle, zero sidebar, and 3 input choices
             first_md = "\n".join(m.value for m in at.markdown)
-            self.assertIn("Find duplicate and similar records. Keep control of your data.", first_md)
-            self.assertIn(
-                "Upload your files, review duplicate suggestions and conflicting information, then download your cleaned data.",
-                first_md,
-            )
+            self.assertIn("Find duplicates in your data", first_md)
+            self.assertIn("Upload. Compare. Review. Download.", first_md)
             self.assertEqual(len(at.sidebar.button), 0)
             self.assertEqual(len(at.tabs), 0)
             self.assertEqual(
                 list(at.radio[0].options),
-                ["CSV Spreadsheet", "PDF Document", "Manual Text"],
+                ["CSV", "PDF", "Text"],
             )
             # Inline advanced settings available right on first screen
             self.assertEqual(len(at.slider), 1)
@@ -227,7 +224,7 @@ class TestT19NavigationAndWorkflow(unittest.TestCase):
             at.radio[0].set_value("PDF Document")
             at.run()
             pdf_md = "\n".join(m.value for m in at.markdown)
-            self.assertIn("Scanned or image-only PDFs", pdf_md)
+            self.assertIn("scanned/image-only PDFs are not supported", pdf_md)
 
             # Top navigation & Advanced Options pages render without error pre-analysis
             for nav_label in (
