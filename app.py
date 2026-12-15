@@ -640,8 +640,8 @@ st.markdown("""
     /* Compact Results Overview Grid (T-21B.1) */
     .overview-grid {
         display: grid;
-        grid-template-columns: repeat(auto-fit, minmax(175px, 1fr));
-        gap: 0.75rem;
+        grid-template-columns: repeat(6, minmax(0, 1fr));
+        gap: 0.65rem;
         margin: 0.75rem 0 0.85rem 0;
     }
     .overview-tile {
@@ -968,9 +968,14 @@ st.markdown("""
     .readiness-blocked {
         color: #991B1B;
     }
-    @media (max-width: 768px) {
+    @media (max-width: 1024px) {
         .overview-grid {
-            grid-template-columns: repeat(2, 1fr);
+            grid-template-columns: repeat(3, minmax(0, 1fr));
+        }
+    }
+    @media (max-width: 640px) {
+        .overview-grid {
+            grid-template-columns: repeat(2, minmax(0, 1fr));
         }
         .group-meta-bar {
             flex-direction: column;
