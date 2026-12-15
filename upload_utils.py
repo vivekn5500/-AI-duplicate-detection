@@ -2,6 +2,8 @@
 
 import csv
 import io
+import re
+import unicodedata
 import warnings
 from dataclasses import dataclass
 
@@ -400,6 +402,60 @@ def parse_csv_bytes(
     return list(dataset.records)
 
 
+def _extract_pdf_page_lines(page):
+    """Extract normalized text lines from a searchable PDF page without splitting same-baseline spans."""
+    text_flags = fitz.TEXTFLAGS_TEXT & ~fitz.TEXT_PRESERVE_LIGATURES
+    page_dict = page.get_text("dict", flags=text_flags)
+    extracted = []
+    for block in page_dict.get("blocks", []):
+        if block.get("type") != 0:
+            continue
+        merged_lines = []
+        for line in block.get("lines", []):
+            bbox = line.get("bbox") or (0.0, 0.0, 0.0, 0.0)
+            raw_text = "".join(span.get("text", "") for span in line.get("spans", []))
+            if not raw_text.strip():
+                continue
+            if merged_lines:
+                prev_bbox, prev_text = merged_lines[-1]
+                prev_h = max(1.0, prev_bbox[3] - prev_bbox[1])
+                curr_h = max(1.0, bbox[3] - bbox[1])
+                min_h = min(prev_h, curr_h)
+                max_h = max(prev_h, curr_h)
+                y_overlap = min(prev_bbox[3], bbox[3]) - max(prev_bbox[1], bbox[1])
+                same_visual_line = (y_overlap / min_h) >= 0.65
+                x_gap = bbox[0] - prev_bbox[2]
+                # Allow small negative horizontal overlap (common in Devanagari matras/reph) up to normal space width
+                adjacent_horizontal = (
+                    -0.75 * min_h <= x_gap <= 1.2 * max_h
+                    and bbox[0] >= prev_bbox[0] - 2.0
+                )
+                if same_visual_line and adjacent_horizontal:
+                    sep = (
+                        ""
+                        if (x_gap <= 1.0 or prev_text[-1:].isspace() or raw_text[:1].isspace())
+                        else " "
+                    )
+                    merged_lines[-1] = (
+                        (
+                            min(prev_bbox[0], bbox[0]),
+                            min(prev_bbox[1], bbox[1]),
+                            max(prev_bbox[2], bbox[2]),
+                            max(prev_bbox[3], bbox[3]),
+                        ),
+                        prev_text + sep + raw_text,
+                    )
+                    continue
+            merged_lines.append((bbox, raw_text))
+
+        for _, raw_line in merged_lines:
+            normalized = unicodedata.normalize("NFC", raw_line.replace("\xa0", " "))
+            cleaned = re.sub(r"[ \t]+", " ", normalized).strip()
+            if cleaned:
+                extracted.append(cleaned)
+    return extracted
+
+
 def parse_pdf_bytes_with_metadata(
     raw_bytes,
     max_bytes=MAX_UPLOAD_SIZE_BYTES,
@@ -435,10 +491,7 @@ def parse_pdf_bytes_with_metadata(
                 )
 
             for page in pdf:
-                for line in page.get_text().split("\n"):
-                    stripped_line = line.strip()
-                    if not stripped_line:
-                        continue
+                for stripped_line in _extract_pdf_page_lines(page):
                     records.append(stripped_line)
                     if len(records) > max_records:
                         raise UploadValidationError(
