@@ -471,7 +471,8 @@ st.markdown("""
 
     /* Primary & Secondary Buttons in Main Content */
     div[data-testid="stAppViewContainer"] div.stButton > button[kind="primary"],
-    div[data-testid="stDownloadButton"] > button {
+    div[data-testid="stDownloadButton"] > button[kind="primary"],
+    div[data-testid="stDownloadButton"] > button[data-testid="stBaseButton-primary"] {
         background-color: #1D4ED8 !important;
         border: 1px solid #1E40AF !important;
         border-radius: 10px !important;
@@ -482,20 +483,27 @@ st.markdown("""
         box-shadow: 0 2px 6px rgba(29, 78, 216, 0.22) !important;
     }
     div[data-testid="stAppViewContainer"] div.stButton > button[kind="primary"]:hover,
-    div[data-testid="stDownloadButton"] > button:hover {
+    div[data-testid="stDownloadButton"] > button[kind="primary"]:hover,
+    div[data-testid="stDownloadButton"] > button[data-testid="stBaseButton-primary"]:hover {
         background-color: #1E3A8A !important;
         border-color: #1E3A8A !important;
     }
 
-    div[data-testid="stAppViewContainer"] div.stButton > button[kind="secondary"] {
+    div[data-testid="stAppViewContainer"] div.stButton > button[kind="secondary"],
+    div[data-testid="stDownloadButton"] > button[kind="secondary"],
+    div[data-testid="stDownloadButton"] > button[data-testid="stBaseButton-secondary"] {
         background-color: #FFFFFF !important;
         border: 1px solid #CBD5E1 !important;
         border-radius: 9px !important;
         color: #1E293B !important;
         font-weight: 600 !important;
         font-size: 0.88rem !important;
+        padding: 0.56rem 1.05rem !important;
+        box-shadow: none !important;
     }
-    div[data-testid="stAppViewContainer"] div.stButton > button[kind="secondary"]:hover {
+    div[data-testid="stAppViewContainer"] div.stButton > button[kind="secondary"]:hover,
+    div[data-testid="stDownloadButton"] > button[kind="secondary"]:hover,
+    div[data-testid="stDownloadButton"] > button[data-testid="stBaseButton-secondary"]:hover {
         background-color: #EFF6FF !important;
         border-color: #93C5FD !important;
         color: #1D4ED8 !important;
@@ -1184,6 +1192,71 @@ st.markdown("""
         padding: 1rem 1.2rem;
         margin-bottom: 0.85rem;
         box-shadow: 0 1px 3px rgba(15, 23, 42, 0.03);
+    }
+    .dl-section-heading {
+        color: #0F172A;
+        font-size: 1rem;
+        font-weight: 600;
+        margin: 1.05rem 0 0.25rem 0;
+    }
+    .dl-section-sub {
+        color: #475569;
+        font-size: 0.84rem;
+        line-height: 1.45;
+        margin: 0 0 0.55rem 0;
+    }
+    .dl-primary-card {
+        background: #F8FAFF;
+        border: 1.5px solid #93C5FD;
+        border-left: 4px solid #1D4ED8;
+        border-radius: 11px;
+        padding: 0.95rem 1.1rem;
+        margin-bottom: 0.4rem;
+    }
+    .dl-primary-badge {
+        display: inline-block;
+        background: #DBEAFE;
+        color: #1E40AF;
+        border: 1px solid #BFDBFE;
+        border-radius: 999px;
+        padding: 2px 9px;
+        font-size: 0.72rem;
+        font-weight: 600;
+    }
+    .dl-item-card {
+        background: #FFFFFF;
+        border: 1px solid #E5E3DC;
+        border-radius: 10px;
+        padding: 0.85rem 1rem;
+        margin-bottom: 0.45rem;
+    }
+    .dl-card-header {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        justify-content: space-between;
+        gap: 0.35rem 0.65rem;
+    }
+    .dl-card-title {
+        font-size: 0.95rem;
+        font-weight: 600;
+        color: #0F172A;
+    }
+    .dl-card-file {
+        font-size: 0.75rem;
+        color: #64748B;
+        font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+    }
+    .dl-card-desc {
+        margin: 0.35rem 0 0 0;
+        font-size: 0.84rem;
+        color: #334155;
+        line-height: 1.45;
+    }
+    .dl-card-meta {
+        margin: 0.28rem 0 0 0;
+        font-size: 0.78rem;
+        color: #64748B;
     }
 
     /* Graph Legend */
@@ -3045,6 +3118,71 @@ def _render_csv_review_workflow(ctx):
         )
 
 
+def _render_csv_download_card(
+    *,
+    title,
+    filename,
+    desc,
+    meta,
+    csv_bytes,
+    preview_df,
+    btn_key,
+    is_primary=False,
+    horizontal_row=False,
+):
+    """Render one validated CSV export card, download button, and preview expander."""
+    card_cls = "dl-primary-card" if is_primary else "dl-item-card"
+    badge_html = '<span class="dl-primary-badge">Primary Output</span>' if is_primary else ""
+    card_html = (
+        f'<div class="{card_cls}">'
+        f'  <div class="dl-card-header">'
+        f'      <span class="dl-card-title">{escape_html(title)}</span>'
+        f'      <div style="display:flex; align-items:center; gap:0.45rem; flex-wrap:wrap;">'
+        f'          {badge_html}'
+        f'          <span class="dl-card-file">{escape_html(filename)}</span>'
+        f'      </div>'
+        f'  </div>'
+        f'  <p class="dl-card-desc">{escape_html(desc)}</p>'
+        f'  <p class="dl-card-meta">{escape_html(meta)}</p>'
+        f'</div>'
+    )
+    btn_type = "primary" if is_primary else "secondary"
+    btn_label = f"Download {title} (CSV)"
+
+    if horizontal_row:
+        col_info, col_btn = st.columns([2.15, 0.95], gap="medium", vertical_alignment="center")
+        with col_info:
+            render_html(card_html)
+        with col_btn:
+            st.download_button(
+                label=btn_label,
+                data=csv_bytes,
+                file_name=filename,
+                mime="text/csv",
+                type=btn_type,
+                key=btn_key,
+                width="stretch",
+            )
+    else:
+        render_html(card_html)
+        st.download_button(
+            label=btn_label,
+            data=csv_bytes,
+            file_name=filename,
+            mime="text/csv",
+            type=btn_type,
+            key=btn_key,
+            width="stretch",
+        )
+
+    with st.expander(f"Preview {title} ({len(preview_df)} row(s))", expanded=False):
+        st.dataframe(
+            preview_df,
+            width="stretch",
+            height=min(280, max(120, 42 + 35 * len(preview_df))),
+        )
+
+
 def _render_csv_download_results_section(
     ctx,
     review_plan,
@@ -3096,28 +3234,6 @@ def _render_csv_download_results_section(
     )
     render_html(
         f"""
-        <div class="kpi-container">
-            <div class="kpi-card kpi-card-blue">
-                <div class="kpi-value">{rec.original_count}</div>
-                <div class="kpi-label">Original Records</div>
-                <div class="kpi-subtext">Preserved immutably</div>
-            </div>
-            <div class="kpi-card kpi-card-green">
-                <div class="kpi-value">{rec.retained_count}</div>
-                <div class="kpi-label">Retained Records</div>
-                <div class="kpi-subtext">Included in Cleaned CSV</div>
-            </div>
-            <div class="kpi-card kpi-card-review">
-                <div class="kpi-value">{rec.excluded_count}</div>
-                <div class="kpi-label">Excluded Records</div>
-                <div class="kpi-subtext">Logged with reasons</div>
-            </div>
-            <div class="kpi-card kpi-card-blue">
-                <div class="kpi-value">{rec.unresolved_decisions_count}</div>
-                <div class="kpi-label">Unresolved Decisions</div>
-                <div class="kpi-subtext">Retained safely by default</div>
-            </div>
-        </div>
         <div class="summary-callout">
             <strong>Reconciliation Status:</strong> Verified &mdash; Original ({rec.original_count}) = Retained ({rec.retained_count}) + Excluded ({rec.excluded_count}). All 8 CSV exports are validated and ready to download.<br/>
             <span style="font-size:0.84rem;">{escape_html(review_readiness_note)}</span>
@@ -3125,98 +3241,137 @@ def _render_csv_download_results_section(
         """
     )
 
-    csv_exports = [
-        (
-            "Cleaned Dataset",
-            f"{rec.retained_count} retained original row(s) with all columns, headers, and original row order preserved.",
-            bundle.cleaned_csv_bytes,
-            bundle.cleaned_preview_df,
-            "dupdetector_cleaned_dataset.csv",
-            f"{key_prefix}_cleaned",
+    # A. Final Dataset (Primary Download)
+    render_html("<h4 class='dl-section-heading'>Final Dataset</h4>")
+    _render_csv_download_card(
+        title="Cleaned Dataset",
+        filename="dupdetector_cleaned_dataset.csv",
+        desc=(
+            "This is your cleaned dataset. Records selected for retention are included. "
+            "Unresolved records remain included by default."
         ),
-        (
-            "Excluded Records",
-            f"{rec.excluded_count} excluded row(s) with original record numbers, exclusion reasons, and retained record references.",
-            bundle.excluded_csv_bytes,
-            bundle.excluded_preview_df,
-            "dupdetector_excluded_records.csv",
-            f"{key_prefix}_excluded",
-        ),
-        (
-            "Confirmed Duplicate Groups Report",
-            f"{len(bundle.confirmed_groups_df)} confirmed duplicate group(s) with scores, explanations, and review actions.",
-            bundle.confirmed_groups_bytes,
-            bundle.confirmed_groups_df,
-            "dupdetector_confirmed_duplicate_groups.csv",
-            f"{key_prefix}_groups",
-        ),
-        (
-            "Unique Records Report",
-            f"{len(bundle.unique_records_df)} unique/non-matched row(s) retained by default with all original columns.",
-            bundle.unique_records_bytes,
-            bundle.unique_records_df,
-            "dupdetector_unique_records.csv",
-            f"{key_prefix}_unique",
-        ),
-        (
-            "Potential Matches Report",
-            f"{len(bundle.potential_matches_df)} borderline candidate pair(s) with current review decisions.",
-            bundle.potential_matches_bytes,
-            bundle.potential_matches_df,
-            "dupdetector_potential_matches.csv",
-            f"{key_prefix}_potential",
-        ),
-        (
-            "Critical Differences Report",
-            f"{len(bundle.critical_differences_df)} conflict alert(s) with detected differences and explicit user decisions.",
-            bundle.critical_differences_bytes,
-            bundle.critical_differences_df,
-            "dupdetector_critical_differences.csv",
-            f"{key_prefix}_conflicts",
-        ),
-        (
-            "Review Decision Audit Report",
-            f"Record-level final disposition accounting (RETAINED/EXCLUDED) for all {rec.original_count} original row(s).",
-            bundle.audit_bytes,
-            bundle.audit_df,
-            "dupdetector_review_decision_audit.csv",
-            f"{key_prefix}_audit",
-        ),
-        (
-            "Analysis Summary Report",
-            "Run counts, threshold, reconciliation verification status, and model metadata.",
-            bundle.summary_bytes,
-            bundle.summary_df,
-            "dupdetector_analysis_summary.csv",
-            f"{key_prefix}_summary",
-        ),
-    ]
+        meta=f"{rec.retained_count} of {rec.original_count} original row(s) included · All original columns and row order preserved.",
+        csv_bytes=bundle.cleaned_csv_bytes,
+        preview_df=bundle.cleaned_preview_df,
+        btn_key=f"{key_prefix}_cleaned",
+        is_primary=True,
+        horizontal_row=True,
+    )
 
-    for title, desc, csv_bytes, preview_df, filename, btn_key in csv_exports:
-        col_info, col_btn = st.columns([2.2, 0.9], gap="medium", vertical_alignment="center")
-        with col_info:
-            render_html(
-                f"""
-                <div class="export-card" style="margin-bottom:0.4rem;">
-                    <strong style="font-size:0.96rem; color:#0F172A;">{escape_html(title)}</strong>
-                    <p style="margin:3px 0 0 0; font-size:0.84rem; color:#475569;">{escape_html(desc)}</p>
-                </div>
-                """
-            )
-        with col_btn:
-            st.download_button(
-                label=f"Download {title} (CSV)",
-                data=csv_bytes,
-                file_name=filename,
-                mime="text/csv",
-                key=btn_key,
-                width="stretch",
-            )
-        with st.expander(f"Preview {title} ({len(preview_df)} row(s))", expanded=False):
-            st.dataframe(
-                preview_df,
-                width="stretch",
-                height=min(280, max(120, 42 + 35 * len(preview_df))),
+    # B. Excluded Records
+    render_html("<h4 class='dl-section-heading'>Excluded Records</h4>")
+    _render_csv_download_card(
+        title="Excluded Records",
+        filename="dupdetector_excluded_records.csv",
+        desc=(
+            "Contains records excluded through explicit review decisions, with original record numbers, "
+            "exclusion reasons, decision types, and retained record references. Excluded records are not permanently deleted."
+        ),
+        meta=f"{rec.excluded_count} excluded row(s) · All original columns preserved.",
+        csv_bytes=bundle.excluded_csv_bytes,
+        preview_df=bundle.excluded_preview_df,
+        btn_key=f"{key_prefix}_excluded",
+        is_primary=False,
+        horizontal_row=True,
+    )
+
+    # C. Review Reports (Compact 2-column grid)
+    render_html("<h4 class='dl-section-heading'>Review Reports</h4>")
+    render_html(
+        "<p class='dl-section-sub'>Detailed reports showing confirmed duplicate groups, unique records, potential matches, and critical differences.</p>"
+    )
+    review_reports = [
+        {
+            "title": "Confirmed Duplicate Groups Report",
+            "filename": "dupdetector_confirmed_duplicate_groups.csv",
+            "desc": "Lists each confirmed duplicate group with similarity scores, pairwise match explanations, review actions, and which records are retained or excluded.",
+            "meta": f"{len(bundle.confirmed_groups_df)} confirmed duplicate group(s).",
+            "csv_bytes": bundle.confirmed_groups_bytes,
+            "preview_df": bundle.confirmed_groups_df,
+            "btn_key": f"{key_prefix}_groups",
+        },
+        {
+            "title": "Unique Records Report",
+            "filename": "dupdetector_unique_records.csv",
+            "desc": "Lists records with no confirmed duplicate match or review alert, retained by default with their original columns and retention reasons.",
+            "meta": f"{len(bundle.unique_records_df)} unique/non-matched row(s).",
+            "csv_bytes": bundle.unique_records_bytes,
+            "preview_df": bundle.unique_records_df,
+            "btn_key": f"{key_prefix}_unique",
+        },
+        {
+            "title": "Potential Matches Report",
+            "filename": "dupdetector_potential_matches.csv",
+            "desc": "Lists borderline similar record pairs (never auto-grouped) along with similarity scores, review reasons, and your saved decisions.",
+            "meta": f"{len(bundle.potential_matches_df)} candidate pair(s).",
+            "csv_bytes": bundle.potential_matches_bytes,
+            "preview_df": bundle.potential_matches_df,
+            "btn_key": f"{key_prefix}_potential",
+        },
+        {
+            "title": "Critical Differences Report",
+            "filename": "dupdetector_critical_differences.csv",
+            "desc": "Lists high-similarity pairs blocked from grouping due to conflicting details, showing detected conflicts and your explicit decisions.",
+            "meta": f"{len(bundle.critical_differences_df)} conflict alert(s).",
+            "csv_bytes": bundle.critical_differences_bytes,
+            "preview_df": bundle.critical_differences_df,
+            "btn_key": f"{key_prefix}_conflicts",
+        },
+    ]
+    for row_start in range(0, len(review_reports), 2):
+        cols = st.columns(2, gap="medium")
+        for col, report_item in zip(cols, review_reports[row_start : row_start + 2]):
+            with col:
+                _render_csv_download_card(
+                    title=report_item["title"],
+                    filename=report_item["filename"],
+                    desc=report_item["desc"],
+                    meta=report_item["meta"],
+                    csv_bytes=report_item["csv_bytes"],
+                    preview_df=report_item["preview_df"],
+                    btn_key=report_item["btn_key"],
+                    is_primary=False,
+                    horizontal_row=False,
+                )
+
+    # D. Audit & Summary
+    render_html("<h4 class='dl-section-heading'>Audit &amp; Summary</h4>")
+    render_html(
+        "<p class='dl-section-sub'>Files that help you verify review decisions and understand the overall analysis outcome.</p>"
+    )
+    audit_reports = [
+        {
+            "title": "Review Decision Audit Report",
+            "filename": "dupdetector_review_decision_audit.csv",
+            "desc": "Shows the final disposition (RETAINED or EXCLUDED), review category, decision status, and reason for every original record.",
+            "meta": f"{len(bundle.audit_df)} original row(s) accounted for.",
+            "csv_bytes": bundle.audit_bytes,
+            "preview_df": bundle.audit_df,
+            "btn_key": f"{key_prefix}_audit",
+        },
+        {
+            "title": "Analysis Summary Report",
+            "filename": "dupdetector_analysis_summary.csv",
+            "desc": "Summarizes analysis counts, review progress, reconciliation verification status, similarity threshold, and model settings.",
+            "meta": f"{len(bundle.summary_df)} summary metric(s).",
+            "csv_bytes": bundle.summary_bytes,
+            "preview_df": bundle.summary_df,
+            "btn_key": f"{key_prefix}_summary",
+        },
+    ]
+    audit_cols = st.columns(2, gap="medium")
+    for col, report_item in zip(audit_cols, audit_reports):
+        with col:
+            _render_csv_download_card(
+                title=report_item["title"],
+                filename=report_item["filename"],
+                desc=report_item["desc"],
+                meta=report_item["meta"],
+                csv_bytes=report_item["csv_bytes"],
+                preview_df=report_item["preview_df"],
+                btn_key=report_item["btn_key"],
+                is_primary=False,
+                horizontal_row=False,
             )
 
 
