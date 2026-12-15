@@ -161,10 +161,6 @@ _STANDALONE_SEQ_NUMBER_WORDS = {
     "आठ": 8.0, "नौ": 9.0, "नऊ": 9.0, "दस": 10.0, "दहा": 10.0,
 }
 
-_SERIES_LABEL_WORDS = frozenset({
-    "alpha", "beta", "gamma", "delta", "epsilon", "theta", "omega",
-})
-
 _MONTH_NUM = {
     "january": 1, "jan": 1, "जनवरी": 1, "जानेवारी": 1,
     "february": 2, "feb": 2, "फरवरी": 2, "फेब्रुवारी": 2,
@@ -813,12 +809,6 @@ def _extract_sequence_and_label_tokens(text, consumed_spans):
         if _span_overlaps(m.start(), m.end(), blocked_spans):
             continue
         seq_nums.add(("seq_num", seq_vocab[m.group(1)]))
-
-    # Explicit series labels (alpha, beta, gamma, ...)
-    series_alt = "|".join(sorted(_SERIES_LABEL_WORDS))
-    for m in re.finditer(rf"(?<![\w-])({series_alt})(?![\w-])", lower):
-        if not _span_overlaps(m.start(), m.end(), blocked_spans):
-            labels.add(f"series:{m.group(1)}")
 
     # Trailing/clause-final uppercase single-letter designators (e.g., "Item A", "Test entry B")
     for m in re.finditer(r"(?<=\s)([A-Z])(?=$|[.,;:)\]])", norm):

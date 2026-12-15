@@ -34,8 +34,17 @@ from html_utils import (
     build_match_card_html,
     clean_html_for_markdown,
     escape_html,
-    format_csv_column_label,
 )
+
+
+def _format_csv_col_label(headers, col_idx, original_column_count=None):
+    """Return display label for a CSV column, distinguishing ragged extra cells from empty headers."""
+    raw_h = headers[col_idx] if col_idx < len(headers) else ""
+    if str(raw_h).strip():
+        return str(raw_h)
+    if original_column_count is not None and col_idx >= int(original_column_count):
+        return f"Extra field {col_idx + 1} (no header)"
+    return f"Column {col_idx + 1} (empty header)"
 from hybrid_matching import analyze_pair
 from model_utils import DEFAULT_MODEL_NAME, ModelLoadError, load_sentence_transformer
 from pipeline_utils import run_analysis_pipeline, PipelineExecutionError, classify_match_severity, compute_connected_clusters, extract_conflict_review_pairs, extract_semantic_candidate_review_pairs, extract_threshold_pairs, validate_records_for_analysis
@@ -973,13 +982,15 @@ st.markdown("""
             grid-template-columns: repeat(3, minmax(0, 1fr));
         }
     }
-    @media (max-width: 640px) {
-        .overview-grid {
-            grid-template-columns: repeat(2, minmax(0, 1fr));
-        }
+    @media (max-width: 768px) {
         .group-meta-bar {
             flex-direction: column;
             align-items: flex-start;
+        }
+    }
+    @media (max-width: 640px) {
+        .overview-grid {
+            grid-template-columns: repeat(2, minmax(0, 1fr));
         }
     }
 
@@ -1974,11 +1985,11 @@ def _build_group_match_explanation(grp, headers, differing_cols, original_column
         plain_summary = "These records contain similar descriptions above the matching cutoff."
 
     diff_col_names = [
-        format_csv_column_label(
+        _format_csv_col_label(
             headers,
             col_idx,
             original_column_count=original_column_count,
-        )[0]
+        )
         for col_idx in sorted(differing_cols)
     ]
 
@@ -2783,11 +2794,11 @@ def _render_csv_review_workflow(ctx):
                         csv_dataset.column_count,
                     )
                     pot_diff_names = [
-                        format_csv_column_label(
+                        _format_csv_col_label(
                             csv_dataset.headers,
                             c,
                             original_column_count=csv_dataset.original_column_count,
-                        )[0]
+                        )
                         for c in sorted(pot_diff_cols)
                     ]
                     pot_diff_html = (
