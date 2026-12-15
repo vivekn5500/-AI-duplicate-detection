@@ -1715,7 +1715,7 @@ def _render_confirmed_duplicates_section(ctx):
             risk_flags = analysis.get("risk_flags", [])
             human_review = analysis.get("human_review_recommended", False)
             review_status_text = (
-                f"Optional spot-check (confirmed >= {threshold:.2f}, below 0.85 high-confidence band)"
+                f"Borderline match above {threshold:.2f} cutoff (below 0.85 high-confidence band) — verify wording before treating as identical"
                 if human_review and not detected_signals
                 else None
             )

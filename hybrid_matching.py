@@ -139,6 +139,32 @@ _INDIC_NUMBER_WORDS = {
     "कोटी": 10000000.0,
 }
 
+_ORDINAL_WORDS = {
+    "first": 1.0, "1st": 1.0, "प्रथम": 1.0, "पहिला": 1.0, "पहला": 1.0, "पहली": 1.0,
+    "second": 2.0, "2nd": 2.0, "द्वितीय": 2.0, "दुसरा": 2.0, "दूसरा": 2.0, "दूसरी": 2.0, "दुसरी": 2.0,
+    "third": 3.0, "3rd": 3.0, "तृतीय": 3.0, "तिसरा": 3.0, "तीसरा": 3.0, "तीसरी": 3.0, "तिसरी": 3.0,
+    "fourth": 4.0, "4th": 4.0, "चौथा": 4.0, "चौथी": 4.0,
+    "fifth": 5.0, "5th": 5.0, "पांचवां": 5.0, "पाचवा": 5.0,
+    "sixth": 6.0, "6th": 6.0,
+    "seventh": 7.0, "7th": 7.0,
+    "eighth": 8.0, "8th": 8.0,
+    "ninth": 9.0, "9th": 9.0,
+    "tenth": 10.0, "10th": 10.0,
+}
+
+_STANDALONE_SEQ_NUMBER_WORDS = {
+    "one": 1.0, "two": 2.0, "three": 3.0, "four": 4.0, "five": 5.0,
+    "six": 6.0, "seven": 7.0, "eight": 8.0, "nine": 9.0, "ten": 10.0,
+    "eleven": 11.0, "twelve": 12.0,
+    "एक": 1.0, "दो": 2.0, "दोन": 2.0, "तीन": 3.0, "चार": 4.0,
+    "पांच": 5.0, "पाच": 5.0, "छह": 6.0, "सहा": 6.0, "सात": 7.0,
+    "आठ": 8.0, "नौ": 9.0, "नऊ": 9.0, "दस": 10.0, "दहा": 10.0,
+}
+
+_SERIES_LABEL_WORDS = frozenset({
+    "alpha", "beta", "gamma", "delta", "epsilon", "theta", "omega",
+})
+
 _MONTH_NUM = {
     "january": 1, "jan": 1, "जनवरी": 1, "जानेवारी": 1,
     "february": 2, "feb": 2, "फरवरी": 2, "फेब्रुवारी": 2,
@@ -763,7 +789,43 @@ def _extract_numeric_quantities(text, excluded_spans):
     elif re.search(rf"{_WB_L}(?:once|एक\s+बार|एकदा){_WB_R}", lower):
         quantities.add(("freq", 1.0))
 
-    return quantities
+    return quantities, consumed
+
+
+def _extract_sequence_and_label_tokens(text, consumed_spans):
+    """Extract standalone number/ordinal words and explicit series/letter designators outside unit/date spans."""
+    norm = _normalize_digits(text)
+    lower = norm.lower()
+    seq_nums = set()
+    labels = set()
+
+    # Skip indefinite/pronoun collocations like "no one", "this one", "each one", "any one", "every one"
+    pronoun_one_spans = [
+        m.span()
+        for m in re.finditer(r"\b(?:no|this|that|each|any|every|which)\s+one\b", lower)
+    ]
+    blocked_spans = list(consumed_spans) + pronoun_one_spans
+
+    seq_vocab = {**_STANDALONE_SEQ_NUMBER_WORDS, **_ORDINAL_WORDS}
+    seq_alt = "|".join(re.escape(k) for k in sorted(seq_vocab, key=len, reverse=True))
+    seq_pat = rf"(?<![\w\u0900-\u097F-])({seq_alt})(?![\w\u0900-\u097F-])"
+    for m in re.finditer(seq_pat, lower):
+        if _span_overlaps(m.start(), m.end(), blocked_spans):
+            continue
+        seq_nums.add(("seq_num", seq_vocab[m.group(1)]))
+
+    # Explicit series labels (alpha, beta, gamma, ...)
+    series_alt = "|".join(sorted(_SERIES_LABEL_WORDS))
+    for m in re.finditer(rf"(?<![\w-])({series_alt})(?![\w-])", lower):
+        if not _span_overlaps(m.start(), m.end(), blocked_spans):
+            labels.add(f"series:{m.group(1)}")
+
+    # Trailing/clause-final uppercase single-letter designators (e.g., "Item A", "Test entry B")
+    for m in re.finditer(r"(?<=\s)([A-Z])(?=$|[.,;:)\]])", norm):
+        if not _span_overlaps(m.start(), m.end(), blocked_spans):
+            labels.add(f"code_char:{m.group(1).lower()}")
+
+    return seq_nums, labels
 
 
 _EVENT_CLAUSE_STOPWORDS = frozenset({
@@ -1146,6 +1208,8 @@ class RecordFeatures:
     persons: frozenset[str] = frozenset()
     role_relations: tuple = ()
     event_orders: tuple = ()
+    seq_nums: frozenset[tuple] = frozenset()
+    series_labels: frozenset[str] = frozenset()
 
 
 _SCORE_OVERSHOOT_TOLERANCE = 1e-5
@@ -1175,7 +1239,8 @@ def extract_record_features(text):
         raise HybridMatchingError("text must be a non-empty string.")
     ids, id_spans = _extract_identifiers(text)
     dates, weekdays, date_spans = _extract_dates(text)
-    nums = _extract_numeric_quantities(text, id_spans + date_spans)
+    nums, consumed_num_spans = _extract_numeric_quantities(text, id_spans + date_spans)
+    seq_nums, series_labels = _extract_sequence_and_label_tokens(text, consumed_num_spans)
     locs, orgs, persons = _extract_entities(text)
     pol_tokens, exp_neg, imp_neg, priv_neg = _polarity_profile(text)
     role_rels = _extract_role_relations(text)
@@ -1196,6 +1261,8 @@ def extract_record_features(text):
         persons=frozenset(persons),
         role_relations=role_rels,
         event_orders=ev_orders,
+        seq_nums=frozenset(seq_nums),
+        series_labels=frozenset(series_labels),
     )
 
 
@@ -1283,10 +1350,17 @@ def compute_feature_adjustment_summary(feat_a, feat_b):
     has_anchors = False
     has_signals = False
 
-    if (feat_a.ids - feat_b.ids) and (feat_b.ids - feat_a.ids):
+    has_id_conflict = bool((feat_a.ids - feat_b.ids) and (feat_b.ids - feat_a.ids))
+    has_label_conflict = bool(
+        (feat_a.series_labels - feat_b.series_labels)
+        and (feat_b.series_labels - feat_a.series_labels)
+    )
+    if has_id_conflict or has_label_conflict:
         penalty_sum += _PENALTY_BY_TYPE["identifier_difference"]
         has_signals = True
-    elif feat_a.ids and not feat_a.ids.isdisjoint(feat_b.ids):
+    elif (feat_a.ids and not feat_a.ids.isdisjoint(feat_b.ids)) or (
+        feat_a.series_labels and not feat_a.series_labels.isdisjoint(feat_b.series_labels)
+    ):
         has_anchors = True
 
     dates_a = feat_a.dates
@@ -1312,10 +1386,14 @@ def compute_feature_adjustment_summary(feat_a, feat_b):
 
     nums_a = feat_a.quantities
     nums_b = feat_b.quantities
-    if (nums_a - nums_b) and (nums_b - nums_a):
+    seq_a = feat_a.seq_nums
+    seq_b = feat_b.seq_nums
+    has_num_conflict = bool((nums_a - nums_b) and (nums_b - nums_a))
+    has_seq_conflict = bool((seq_a - seq_b) and (seq_b - seq_a))
+    if has_num_conflict or has_seq_conflict:
         penalty_sum += _PENALTY_BY_TYPE["numeric_difference"]
         has_signals = True
-    elif nums_a and not nums_a.isdisjoint(nums_b):
+    elif (nums_a and not nums_a.isdisjoint(nums_b)) or (seq_a and not seq_a.isdisjoint(seq_b)):
         has_anchors = True
 
     loc_conflict = bool((feat_a.locations - feat_b.locations) and (feat_b.locations - feat_a.locations))
@@ -1359,19 +1437,24 @@ def compare_record_features(feat_a, feat_b):
     signals = []
     matched_anchors = []
 
-    if (feat_a.ids - feat_b.ids) and (feat_b.ids - feat_a.ids):
+    id_only_a = (feat_a.ids - feat_b.ids) | (feat_a.series_labels - feat_b.series_labels)
+    id_only_b = (feat_b.ids - feat_a.ids) | (feat_b.series_labels - feat_a.series_labels)
+    if (
+        ((feat_a.ids - feat_b.ids) and (feat_b.ids - feat_a.ids))
+        or ((feat_a.series_labels - feat_b.series_labels) and (feat_b.series_labels - feat_a.series_labels))
+    ):
         signals.append(
             DifferenceSignal(
                 signal_type="identifier_difference",
                 severity="critical",
-                detail_a=", ".join(sorted(feat_a.ids - feat_b.ids)),
-                detail_b=", ".join(sorted(feat_b.ids - feat_a.ids)),
+                detail_a=", ".join(sorted(id_only_a)),
+                detail_b=", ".join(sorted(id_only_b)),
                 penalty=_PENALTY_BY_TYPE["identifier_difference"],
                 explanation="Identifiers, codes, or versions differ between the two records.",
             )
         )
-    elif feat_a.ids & feat_b.ids:
-        matched_anchors.extend(sorted(feat_a.ids & feat_b.ids))
+    elif (feat_a.ids & feat_b.ids) or (feat_a.series_labels & feat_b.series_labels):
+        matched_anchors.extend(sorted((feat_a.ids & feat_b.ids) | (feat_a.series_labels & feat_b.series_labels)))
 
     conflict_dates_a = {d for d in feat_a.dates if not _date_compatible(d, feat_b.dates)}
     conflict_dates_b = {d for d in feat_b.dates if not _date_compatible(d, feat_a.dates)}
@@ -1401,20 +1484,30 @@ def compare_record_features(feat_a, feat_b):
 
     only_nums_a = feat_a.quantities - feat_b.quantities
     only_nums_b = feat_b.quantities - feat_a.quantities
-    if only_nums_a and only_nums_b:
+    only_seq_a = feat_a.seq_nums - feat_b.seq_nums
+    only_seq_b = feat_b.seq_nums - feat_a.seq_nums
+    if (only_nums_a and only_nums_b) or (only_seq_a and only_seq_b):
+        det_nums_a = [f"{v:g}{u if u != 'num' else ''}" for u, v in sorted(only_nums_a)]
+        det_nums_b = [f"{v:g}{u if u != 'num' else ''}" for u, v in sorted(only_nums_b)]
+        if only_seq_a and only_seq_b:
+            det_nums_a.extend(f"#{v:g}" for _, v in sorted(only_seq_a))
+            det_nums_b.extend(f"#{v:g}" for _, v in sorted(only_seq_b))
         signals.append(
             DifferenceSignal(
                 signal_type="numeric_difference",
                 severity="critical",
-                detail_a=", ".join(f"{v:g}{u if u != 'num' else ''}" for u, v in sorted(only_nums_a)),
-                detail_b=", ".join(f"{v:g}{u if u != 'num' else ''}" for u, v in sorted(only_nums_b)),
+                detail_a=", ".join(det_nums_a),
+                detail_b=", ".join(det_nums_b),
                 penalty=_PENALTY_BY_TYPE["numeric_difference"],
                 explanation="Numeric amounts, quantities, or measurements differ.",
             )
         )
-    elif feat_a.quantities & feat_b.quantities:
+    elif (feat_a.quantities & feat_b.quantities) or (feat_a.seq_nums & feat_b.seq_nums):
         matched_anchors.extend(
             f"qty:{v:g}{u if u != 'num' else ''}" for u, v in sorted(feat_a.quantities & feat_b.quantities)
+        )
+        matched_anchors.extend(
+            f"seq:{v:g}" for _, v in sorted(feat_a.seq_nums & feat_b.seq_nums)
         )
 
     loc_conflict = bool((feat_a.locations - feat_b.locations) and (feat_b.locations - feat_a.locations))
