@@ -38,6 +38,7 @@ class CsvDataset:
     records: tuple[str, ...]
     record_row_indices: tuple[int, ...]
     delimiter: str = ","
+    original_column_count: int | None = None
 
     @property
     def total_rows(self):
@@ -46,6 +47,25 @@ class CsvDataset:
     @property
     def column_count(self):
         return len(self.headers)
+
+    @property
+    def original_headers(self):
+        if self.original_column_count is None:
+            return self.headers
+        return self.headers[: self.original_column_count]
+
+    @property
+    def has_extra_columns(self):
+        return (
+            self.original_column_count is not None
+            and len(self.headers) > self.original_column_count
+        )
+
+    @property
+    def extra_column_count(self):
+        if not self.has_extra_columns:
+            return 0
+        return len(self.headers) - int(self.original_column_count)
 
     def row_for_row_index(self, row_index):
         """Return the original CsvRowRecord for a 0-based CSV data row index."""
@@ -228,6 +248,7 @@ def _extract_complete_csv_table(decoded_text, df, delimiter):
 
     if csv_rows and len(csv_rows) - 1 == len(df):
         raw_headers = list(csv_rows[0])
+        original_header_count = len(raw_headers)
         raw_data_rows = [list(row) for row in csv_rows[1:]]
         max_cols = max([len(raw_headers)] + [len(row) for row in raw_data_rows])
         if len(raw_headers) < max_cols:
@@ -236,14 +257,14 @@ def _extract_complete_csv_table(decoded_text, df, delimiter):
             tuple(row + [""] * (max_cols - len(row))) if len(row) < max_cols else tuple(row)
             for row in raw_data_rows
         ]
-        return tuple(raw_headers), normalized_rows
+        return tuple(raw_headers), normalized_rows, original_header_count
 
     raw_headers = [str(col) for col in df.columns]
     normalized_rows = [
         tuple("" if pd.isna(val) else str(val) for val in row)
         for row in df.itertuples(index=False, name=None)
     ]
-    return tuple(raw_headers), normalized_rows
+    return tuple(raw_headers), normalized_rows, len(raw_headers)
 
 
 def parse_csv_bytes_with_dataset(
@@ -348,7 +369,9 @@ def parse_csv_bytes_with_dataset(
             except (pd.errors.EmptyDataError, pd.errors.ParserError, ValueError):
                 pass
 
-    headers, normalized_rows = _extract_complete_csv_table(decoded_text, df, delimiter)
+    headers, normalized_rows, original_header_count = _extract_complete_csv_table(
+        decoded_text, df, delimiter
+    )
 
     rows = []
     records = []
@@ -385,6 +408,7 @@ def parse_csv_bytes_with_dataset(
         records=tuple(records),
         record_row_indices=tuple(record_row_indices),
         delimiter=delimiter,
+        original_column_count=original_header_count,
     )
 
 

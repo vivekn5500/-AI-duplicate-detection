@@ -34,6 +34,7 @@ from html_utils import (
     build_match_card_html,
     clean_html_for_markdown,
     escape_html,
+    format_csv_column_label,
 )
 from hybrid_matching import analyze_pair
 from model_utils import DEFAULT_MODEL_NAME, ModelLoadError, load_sentence_transformer
@@ -1945,7 +1946,7 @@ def _compute_group_differing_columns(rows, column_count):
     return frozenset(differing)
 
 
-def _build_group_match_explanation(grp, headers, differing_cols):
+def _build_group_match_explanation(grp, headers, differing_cols, original_column_count=None):
     """Build plain-language match summary, difference summary, and technical lines from analysis data."""
     first_col_texts = {row.matching_text for row in grp.rows}
     all_signals = []
@@ -1967,10 +1968,14 @@ def _build_group_match_explanation(grp, headers, differing_cols):
     else:
         plain_summary = "These records contain similar descriptions above the matching cutoff."
 
-    diff_col_names = []
-    for col_idx in sorted(differing_cols):
-        raw_h = headers[col_idx] if col_idx < len(headers) else ""
-        diff_col_names.append(raw_h if raw_h.strip() else f"Column {col_idx + 1}")
+    diff_col_names = [
+        format_csv_column_label(
+            headers,
+            col_idx,
+            original_column_count=original_column_count,
+        )[0]
+        for col_idx in sorted(differing_cols)
+    ]
 
     technical_lines = [
         f"Record #{pd_item.record_number_a} vs Record #{pd_item.record_number_b}: "
@@ -2160,6 +2165,7 @@ def _render_csv_side_by_side_rows(
     action_button_fn=None,
     differing_col_indices=None,
     is_retained_fn=None,
+    original_column_count=None,
 ):
     """Render complete original CSV rows side by side in columns (up to 3 per row)."""
     for start in range(0, len(rows), 3):
@@ -2181,6 +2187,7 @@ def _render_csv_side_by_side_rows(
                         badge_class=badge_class,
                         differing_col_indices=differing_col_indices,
                         is_retained=retained_flag,
+                        original_column_count=original_column_count,
                     )
                 )
                 if action_button_fn is not None:
@@ -2214,7 +2221,13 @@ def _render_csv_review_workflow(ctx):
     critical_alert_count = len(review_plan.critical_differences)
     unanalyzed_count = len(review_plan.unanalyzed_row_indices)
 
-    total_records_subtext = f"{csv_dataset.column_count} column(s) preserved unchanged"
+    if csv_dataset.has_extra_columns:
+        total_records_subtext = (
+            f"{csv_dataset.original_column_count} header col(s) &middot; "
+            f"+{csv_dataset.extra_column_count} extra field col(s) preserved"
+        )
+    else:
+        total_records_subtext = f"{csv_dataset.column_count} column(s) preserved unchanged"
     if unanalyzed_count > 0:
         total_records_subtext = (
             f"{csv_dataset.total_rows - unanalyzed_count} with text to compare "
@@ -2498,6 +2511,7 @@ def _render_csv_review_workflow(ctx):
                         grp,
                         csv_dataset.headers,
                         differing_cols,
+                        original_column_count=csv_dataset.original_column_count,
                     )
                     diff_summary_html = (
                         f'<div style="margin-top:0.25rem; color:#475569;"><strong>Differing columns:</strong> {escape_html(", ".join(diff_col_names))}</div>'
@@ -2567,6 +2581,7 @@ def _render_csv_review_workflow(ctx):
                         action_button_fn=_row_button,
                         differing_col_indices=differing_cols,
                         is_retained_fn=_is_retained,
+                        original_column_count=csv_dataset.original_column_count,
                     )
 
                     st.radio(
@@ -2630,6 +2645,7 @@ def _render_csv_review_workflow(ctx):
                     unique_rows,
                     csv_dataset.headers,
                     row_status_fn=lambda _r: ("Retained by default", "badge-high"),
+                    original_column_count=csv_dataset.original_column_count,
                 )
             if review_plan.unanalyzed_row_indices:
                 st.caption(
@@ -2643,6 +2659,7 @@ def _render_csv_review_workflow(ctx):
                     skipped_rows,
                     csv_dataset.headers,
                     row_status_fn=lambda _r: ("Retained by default", "badge-low"),
+                    original_column_count=csv_dataset.original_column_count,
                 )
 
     with tab_potential:
@@ -2761,11 +2778,11 @@ def _render_csv_review_workflow(ctx):
                         csv_dataset.column_count,
                     )
                     pot_diff_names = [
-                        (
-                            csv_dataset.headers[c]
-                            if c < len(csv_dataset.headers) and csv_dataset.headers[c].strip()
-                            else f"Column {c + 1}"
-                        )
+                        format_csv_column_label(
+                            csv_dataset.headers,
+                            c,
+                            original_column_count=csv_dataset.original_column_count,
+                        )[0]
                         for c in sorted(pot_diff_cols)
                     ]
                     pot_diff_html = (
@@ -2816,6 +2833,7 @@ def _render_csv_review_workflow(ctx):
                         row_status_fn=_pot_row_status,
                         differing_col_indices=pot_diff_cols,
                         is_retained_fn=_pot_is_retained,
+                        original_column_count=csv_dataset.original_column_count,
                     )
 
                     st.radio(
@@ -3053,6 +3071,7 @@ def _render_csv_review_workflow(ctx):
                         row_status_fn=_crit_row_status,
                         differing_col_indices=crit_diff_cols,
                         is_retained_fn=_crit_is_retained,
+                        original_column_count=csv_dataset.original_column_count,
                     )
 
                     st.radio(
@@ -3250,7 +3269,15 @@ def _render_csv_download_results_section(
             "This is your cleaned dataset. Records selected for retention are included. "
             "Unresolved records remain included by default."
         ),
-        meta=f"{rec.retained_count} of {rec.original_count} original row(s) included · All original columns and row order preserved.",
+        meta=(
+            f"{rec.retained_count} of {rec.original_count} original row(s) included · "
+            + (
+                f"{ctx['csv_dataset'].original_column_count} original header(s) and "
+                f"{ctx['csv_dataset'].extra_column_count} extra field col(s) preserved."
+                if ctx["csv_dataset"].has_extra_columns
+                else "All original columns and row order preserved."
+            )
+        ),
         csv_bytes=bundle.cleaned_csv_bytes,
         preview_df=bundle.cleaned_preview_df,
         btn_key=f"{key_prefix}_cleaned",
@@ -3691,18 +3718,30 @@ if active_page == "Find Duplicates":
                     csv_dataset = parse_csv_bytes_with_dataset(raw_bytes)
                     data = list(csv_dataset.records)
                     size_label = _format_file_size(len(raw_bytes))
+                    col_summary = (
+                        f"{csv_dataset.original_column_count} header col(s) "
+                        f"(+{csv_dataset.extra_column_count} extra field col(s))"
+                        if csv_dataset.has_extra_columns
+                        else f"{csv_dataset.column_count} col(s)"
+                    )
                     render_html(
                         f"""
                         <div class="selected-file-row">
                             <div class="selected-file-main">
                                 <span aria-hidden="true">&#128196;</span>
                                 <strong>{html.escape(current_source_name)}</strong>
-                                <span class="selected-file-meta">&middot; {html.escape(size_label)} &middot; {len(data)} record(s) ready &middot; {csv_dataset.column_count} col(s)</span>
+                                <span class="selected-file-meta">&middot; {html.escape(size_label)} &middot; {len(data)} record(s) ready &middot; {html.escape(col_summary)}</span>
                             </div>
                             <span class="status-badge-green">Valid UTF-8 CSV</span>
                         </div>
                         """
                     )
+                    if csv_dataset.has_extra_columns:
+                        st.info(
+                            f"Some rows contain more fields than the header row "
+                            f"({csv_dataset.original_column_count} original header column(s), up to {csv_dataset.column_count} fields). "
+                            "Extra cells are preserved with synthetic display labels and remain intact in exports."
+                        )
                 except UploadValidationError as exc:
                     data = []
                     csv_dataset = None

@@ -250,6 +250,16 @@ def build_graph_node_attrs(text, max_label_length=30):
     return label_text, escape_html(raw_text)
 
 
+def format_csv_column_label(headers, col_idx, original_column_count=None):
+    """Return (display_label, is_synthetic) distinguishing original headers from generated labels."""
+    raw_header = headers[col_idx] if col_idx < len(headers) else ""
+    if str(raw_header).strip():
+        return str(raw_header), False
+    if original_column_count is not None and col_idx >= int(original_column_count):
+        return f"Extra field {col_idx + 1} (no header)", True
+    return f"Column {col_idx + 1} (empty header)", True
+
+
 def build_csv_row_card_html(
     row,
     headers,
@@ -257,24 +267,29 @@ def build_csv_row_card_html(
     badge_class="badge-low",
     differing_col_indices=None,
     is_retained=False,
+    original_column_count=None,
 ):
     """Build a readable HTML card displaying every original header and cell for one CsvRowRecord."""
     diff_cols = frozenset(int(idx) for idx in (differing_col_indices or ()))
     field_rows = []
     for col_idx, cell_value in enumerate(row.cells):
-        raw_header = headers[col_idx] if col_idx < len(headers) else ""
-        header_label = raw_header if raw_header.strip() else f"Column {col_idx + 1}"
+        header_label, is_synthetic = format_csv_column_label(
+            headers,
+            col_idx,
+            original_column_count=original_column_count,
+        )
         is_diff = col_idx in diff_cols
         if cell_value == "":
             cell_html = '<span class="csv-cell-empty">(empty)</span>'
         else:
             cell_html = f'<span class="csv-cell-value">{escape_html(cell_value)}</span>'
 
+        label_style = ' style="font-style:italic; color:#64748B;"' if is_synthetic else ""
         diff_pill = '<span class="csv-diff-pill">Differs</span>' if is_diff else ""
         row_cls = "csv-field-row csv-field-diff" if is_diff else "csv-field-row"
         field_rows.append(
             f'<div class="{row_cls}">'
-            f'<div class="csv-field-label"><span>{escape_html(header_label)}</span>{diff_pill}</div>'
+            f'<div class="csv-field-label"><span{label_style}>{escape_html(header_label)}</span>{diff_pill}</div>'
             f'<div class="csv-field-val">{cell_html}</div>'
             f'</div>'
         )
