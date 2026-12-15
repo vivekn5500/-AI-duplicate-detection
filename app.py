@@ -3903,7 +3903,7 @@ elif active_page == "Analysis Results":
         critical_count = len(ctx["blocked_review_pairs"])
         threshold = ctx["threshold"]
 
-        header_cols = st.columns([2.0, 1.3], gap="medium", vertical_alignment="center")
+        header_cols = st.columns([1.75, 1.55], gap="medium", vertical_alignment="center")
         with header_cols[0]:
             render_html(
                 f"""
@@ -3922,14 +3922,13 @@ elif active_page == "Analysis Results":
                         key="results_review_focus",
                         on_click=_focus_review_cb,
                     )
-                else:
-                    st.button(
-                        "New Analysis",
-                        type="secondary",
-                        key="results_new_analysis",
-                        on_click=_set_page,
-                        args=("Find Duplicates",),
-                    )
+                st.button(
+                    "New Analysis",
+                    type="secondary",
+                    key="results_new_analysis",
+                    on_click=_set_page,
+                    args=("Find Duplicates",),
+                )
                 st.button(
                     "Download Reports",
                     type="primary",
