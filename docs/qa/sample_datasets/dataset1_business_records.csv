@@ -1,0 +1,23 @@
+Description,Account_ID,Department,Amount,Status,Notes
+Quarterly cloud infrastructure hosting renewal for Acme Corp,ACC-101,IT,1200,Pending,Primary invoice
+Quarterly cloud infrastructure hosting renewal for Acme Corp,ACC-102,Finance,1200,Duplicate,Resubmitted copy
+Customer onboarding welcome packet dispatched to client,CUS-201,Onboarding,0,Open,First entry
+Client account onboarding welcome kit sent to customer,CUS-202,Success,0,Open,Second wording
+PostgreSQL database vacuum and index maintenance completed,DBA-301,Infra,0,Done,
+Employee annual fire safety training attendance log,HR-302,HR,0,Done,Completed
+Annual enterprise software license fee USD 1200,LIC-401,Legal,1200,Active,Tier A
+Annual enterprise software license fee USD 4800,LIC-402,Legal,4800,Active,Tier B
+Vendor contract renewal deadline is March 15 2026,CTR-501,Procurement,500,Open,Q1
+Vendor contract renewal deadline is September 20 2026,CTR-502,Procurement,500,Open,Q3
+Wire transfer settlement for invoice INV-1042 completed,PAY-601,Finance,900,Paid,Ref A
+Wire transfer settlement for invoice INV-9981 completed,PAY-602,Finance,900,Paid,Ref B
+Payment for supplier shipment was approved by manager,APP-701,Finance,750,Yes,
+Payment for supplier shipment was not approved by manager,APP-702,Finance,750,No,
+Alice transferred ownership of the project to Bob,ROL-801,PMO,0,Open,Direction 1
+Bob transferred ownership of the project to Alice,ROL-802,PMO,0,Open,Direction 2
+Order submitted before invoice approval was recorded,ORD-901,Ops,0,Open,Sequence 1
+Invoice approval recorded before order was submitted,ORD-902,Ops,0,Open,Sequence 2
+Warehouse inventory physical audit checklist,,,,,
+,BLK-001,Admin,0,SkippedFirstCol,Empty first cell
+Comprehensive multi-region disaster recovery failover rehearsal and backup integrity verification conducted across primary and secondary availability zones with full audit sign-off from engineering and compliance leadership teams for fiscal quarter four.,DR-999,Security,0,Verified,Long text
+Café & Müller GmbH — €500 résumé translation fee,UNI-001,Intl,500,Paid,Café/€

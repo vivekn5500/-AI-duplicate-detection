@@ -1,0 +1,767 @@
+{
+  "schema_version": "1.0",
+  "dataset_name": "dupdetector_realistic_validation_v1",
+  "seed": 42,
+  "pairs": [
+    {
+      "pair_id": "val_exact_01",
+      "text_a": "Vendor onboarding requires PAN, GST registration certificate, and a cancelled cheque.",
+      "text_b": "Vendor onboarding requires PAN, GST registration certificate, and a cancelled cheque.",
+      "label": 1,
+      "category": "exact_duplicate",
+      "language_a": "en",
+      "language_b": "en",
+      "notes": "Identical English procurement compliance requirement."
+    },
+    {
+      "pair_id": "val_exact_02",
+      "text_a": "All production database snapshots are encrypted using AES-256 and replicated to the secondary region every four hours under the disaster recovery policy.",
+      "text_b": "All production database snapshots are encrypted using AES-256 and replicated to the secondary region every four hours under the disaster recovery policy.",
+      "label": 1,
+      "category": "exact_duplicate",
+      "language_a": "en",
+      "language_b": "en",
+      "notes": "Identical long English disaster recovery description."
+    },
+    {
+      "pair_id": "val_exact_03",
+      "text_a": "बिल भुगतान के लिए स्वीकृत क्रय आदेश संख्या का उल्लेख करना अनिवार्य है।",
+      "text_b": "बिल भुगतान के लिए स्वीकृत क्रय आदेश संख्या का उल्लेख करना अनिवार्य है।",
+      "label": 1,
+      "category": "exact_duplicate",
+      "language_a": "hi",
+      "language_b": "hi",
+      "notes": "Identical Hindi billing instruction."
+    },
+    {
+      "pair_id": "val_exact_04",
+      "text_a": "ग्राहक शिकायत टिकट का प्रारंभिक उत्तर चार कार्य घंटों के भीतर दिया जाना चाहिए।",
+      "text_b": "ग्राहक शिकायत टिकट का प्रारंभिक उत्तर चार कार्य घंटों के भीतर दिया जाना चाहिए।",
+      "label": 1,
+      "category": "exact_duplicate",
+      "language_a": "hi",
+      "language_b": "hi",
+      "notes": "Identical Hindi SLA guideline."
+    },
+    {
+      "pair_id": "val_exact_05",
+      "text_a": "कर्मचाऱ्यांनी प्रवास खर्चाची बिले महिन्याच्या अखेरीस पोर्टलवर अपलोड करावीत.",
+      "text_b": "कर्मचाऱ्यांनी प्रवास खर्चाची बिले महिन्याच्या अखेरीस पोर्टलवर अपलोड करावीत.",
+      "label": 1,
+      "category": "exact_duplicate",
+      "language_a": "mr",
+      "language_b": "mr",
+      "notes": "Identical Marathi expense reimbursement policy."
+    },
+    {
+      "pair_id": "val_exact_06",
+      "text_a": "गोदामातील सर्व औषधांचा साठा थंड आणि कोरड्या जागी ठेवणे आवश्यक आहे.",
+      "text_b": "गोदामातील सर्व औषधांचा साठा थंड आणि कोरड्या जागी ठेवणे आवश्यक आहे.",
+      "label": 1,
+      "category": "exact_duplicate",
+      "language_a": "mr",
+      "language_b": "mr",
+      "notes": "Identical Marathi warehouse storage rule."
+    },
+    {
+      "pair_id": "val_fmt_01",
+      "text_a": "  [URGENT]  API Rate-Limit Exceeded: Tenant Billing Export Failed!  ",
+      "text_b": "urgent api rate limit exceeded tenant billing export failed",
+      "label": 1,
+      "category": "formatting_punctuation",
+      "language_a": "en",
+      "language_b": "en",
+      "notes": "Brackets, hyphen, colon, whitespace, and casing differences only."
+    },
+    {
+      "pair_id": "val_fmt_02",
+      "text_a": "Quarterly Audit Checklist — (1) Verify access logs; (2) Rotate service tokens.",
+      "text_b": "quarterly audit checklist 1 verify access logs 2 rotate service tokens",
+      "label": 1,
+      "category": "formatting_punctuation",
+      "language_a": "en",
+      "language_b": "en",
+      "notes": "Punctuation, em-dash, parentheses, and casing normalization."
+    },
+    {
+      "pair_id": "val_fmt_03",
+      "text_a": "सूचना: मासिक वेतन विवरण हर महीने की अंतिम तिथि को जारी किया जाता है।",
+      "text_b": "सूचना मासिक वेतन विवरण हर महीने की अंतिम तिथि को जारी किया जाता है",
+      "label": 1,
+      "category": "formatting_punctuation",
+      "language_a": "hi",
+      "language_b": "hi",
+      "notes": "Hindi colon and Devanagari danda formatting variation."
+    },
+    {
+      "pair_id": "val_fmt_04",
+      "text_a": "  \"सुरक्षा जांच\" — लॉगिन प्रयास तीन बार विफल होने पर खाता लॉक हो जाएगा! ",
+      "text_b": "सुरक्षा जांच लॉगिन प्रयास तीन बार विफल होने पर खाता लॉक हो जाएगा",
+      "label": 1,
+      "category": "formatting_punctuation",
+      "language_a": "hi",
+      "language_b": "hi",
+      "notes": "Hindi quotation marks, em-dash, exclamation, and spacing."
+    },
+    {
+      "pair_id": "val_fmt_05",
+      "text_a": "महत्त्वाची सूचना: वार्षिक सुरक्षा प्रशिक्षण पूर्ण करणे बंधनकारक आहे.",
+      "text_b": "महत्त्वाची सूचना वार्षिक सुरक्षा प्रशिक्षण पूर्ण करणे बंधनकारक आहे",
+      "label": 1,
+      "category": "formatting_punctuation",
+      "language_a": "mr",
+      "language_b": "mr",
+      "notes": "Marathi colon and trailing period variation."
+    },
+    {
+      "pair_id": "val_fmt_06",
+      "text_a": "  प्रकल्प बैठक — (सकाळचे सत्र): सर्व विभाग प्रमुखांनी उपस्थित राहावे. ",
+      "text_b": "प्रकल्प बैठक सकाळचे सत्र सर्व विभाग प्रमुखांनी उपस्थित राहावे",
+      "label": 1,
+      "category": "formatting_punctuation",
+      "language_a": "mr",
+      "language_b": "mr",
+      "notes": "Marathi parentheses, dash, colon, and spacing variation."
+    },
+    {
+      "pair_id": "val_para_01",
+      "text_a": "Customers may return unused hardware within thirty days of delivery for a full refund.",
+      "text_b": "Unopened equipment can be sent back up to 30 days after arrival to receive all money back.",
+      "label": 1,
+      "category": "semantic_paraphrase",
+      "language_a": "en",
+      "language_b": "en",
+      "notes": "Equivalent English return policy with thirty vs 30 days."
+    },
+    {
+      "pair_id": "val_para_02",
+      "text_a": "The payment microservice timed out while waiting for the settlement bank gateway.",
+      "text_b": "Settlement bank gateway latency caused a timeout in the billing payment service.",
+      "label": 1,
+      "category": "semantic_paraphrase",
+      "language_a": "en",
+      "language_b": "en",
+      "notes": "Equivalent English incident root-cause description."
+    },
+    {
+      "pair_id": "val_para_03",
+      "text_a": "New contractors must finish cybersecurity awareness training before getting VPN credentials.",
+      "text_b": "VPN access is provisioned for external staff only after they complete security training.",
+      "label": 1,
+      "category": "semantic_paraphrase",
+      "language_a": "en",
+      "language_b": "en",
+      "notes": "Equivalent English access onboarding requirement."
+    },
+    {
+      "pair_id": "val_para_04",
+      "text_a": "Please compress large log archives before uploading them to the support portal.",
+      "text_b": "Support portal attachments containing sizeable log files should be zipped prior to upload.",
+      "label": 1,
+      "category": "semantic_paraphrase",
+      "language_a": "en",
+      "language_b": "en",
+      "notes": "Equivalent English support ticket instruction."
+    },
+    {
+      "pair_id": "val_para_05",
+      "text_a": "Managers must approve overtime hours before payroll processing begins on Friday.",
+      "text_b": "Extra shift hours require supervisor sign-off ahead of Friday's payroll run.",
+      "label": 1,
+      "category": "semantic_paraphrase",
+      "language_a": "en",
+      "language_b": "en",
+      "notes": "Equivalent English HR payroll approval workflow."
+    },
+    {
+      "pair_id": "val_para_06",
+      "text_a": "Automated smoke tests run on every pull request prior to merging into the release branch.",
+      "text_b": "Before code is merged into the release branch, CI triggers automated sanity checks for each PR.",
+      "label": 1,
+      "category": "semantic_paraphrase",
+      "language_a": "en",
+      "language_b": "en",
+      "notes": "Equivalent English engineering CI/CD policy."
+    },
+    {
+      "pair_id": "val_para_07",
+      "text_a": "कर्मचारी अपनी छुट्टी का आवेदन कम से कम दो दिन पहले एचआर पोर्टल पर दर्ज करें।",
+      "text_b": "अवकाश लेने से न्यूनतम दो दिन पूर्व स्टाफ को मानव संसाधन पोर्टल पर अनुरोध जमा करना होगा।",
+      "label": 1,
+      "category": "semantic_paraphrase",
+      "language_a": "hi",
+      "language_b": "hi",
+      "notes": "Equivalent Hindi leave application policy."
+    },
+    {
+      "pair_id": "val_para_08",
+      "text_a": "खराब नेटवर्क कनेक्शन के कारण मोबाइल ऐप में रसीद अपलोड नहीं हो पाई।",
+      "text_b": "कमजोर इंटरनेट सिग्नल की वजह से ऐप पर बिल की फोटो जमा करने में विफलता हुई।",
+      "label": 1,
+      "category": "semantic_paraphrase",
+      "language_a": "hi",
+      "language_b": "hi",
+      "notes": "Equivalent Hindi customer bug report."
+    },
+    {
+      "pair_id": "val_para_09",
+      "text_a": "नए विक्रेताओं को पहला भुगतान जारी होने से पहले बैंक खाता सत्यापन पूरा करना होगा।",
+      "text_b": "किसी भी सप्लायर को प्रारंभिक पेमेंट करने से पूर्व उनके बैंक विवरण की पुष्टि अनिवार्य है।",
+      "label": 1,
+      "category": "semantic_paraphrase",
+      "language_a": "hi",
+      "language_b": "hi",
+      "notes": "Equivalent Hindi vendor payment verification rule."
+    },
+    {
+      "pair_id": "val_para_10",
+      "text_a": "ग्राहकांना नवीन पासवर्ड तयार करताना किमान आठ अक्षरे आणि एक अंक वापरणे गरजेचे आहे.",
+      "text_b": "खात्याचा पासवर्ड सेट करण्यासाठी कमीतकमी आठ वर्ण व एका संख्येचा समावेश आवश्यक आहे.",
+      "label": 1,
+      "category": "semantic_paraphrase",
+      "language_a": "mr",
+      "language_b": "mr",
+      "notes": "Equivalent Marathi password complexity policy."
+    },
+    {
+      "pair_id": "val_para_11",
+      "text_a": "वितरण केंद्रावर माल पोहोचल्यानंतर पंधरा मिनिटांत पावती स्कॅन केली जाईल.",
+      "text_b": "डिपोजवळ माल उतरल्यावर पंधरा मिनिटांच्या आत डिलिव्हरी स्लिप प्रणालीमध्ये नोंदवली जाईल.",
+      "label": 1,
+      "category": "semantic_paraphrase",
+      "language_a": "mr",
+      "language_b": "mr",
+      "notes": "Equivalent Marathi logistics scanning SLA."
+    },
+    {
+      "pair_id": "val_para_12",
+      "text_a": "तांत्रिक बिघाडामुळे ऑनलाइन तिकीट बुकिंग सेवा तात्पुरती बंद ठेवण्यात आली आहे.",
+      "text_b": "सिस्टीममधील तांत्रिक अडचणीमुळे वेब तिकीट आरक्षण काही काळासाठी थांबवले आहे.",
+      "label": 1,
+      "category": "semantic_paraphrase",
+      "language_a": "mr",
+      "language_b": "mr",
+      "notes": "Equivalent Marathi service outage announcement."
+    },
+    {
+      "pair_id": "val_ml_eq_01",
+      "text_a": "All vendor invoices must be submitted before the fifth business day of each month.",
+      "text_b": "सभी विक्रेता चालान प्रत्येक माह के पांचवें कार्यदिवस से पहले जमा किए जाने चाहिए।",
+      "label": 1,
+      "category": "multilingual_equivalent",
+      "language_a": "en",
+      "language_b": "hi",
+      "notes": "EN-HI equivalent monthly invoice submission deadline."
+    },
+    {
+      "pair_id": "val_ml_eq_02",
+      "text_a": "Two-factor authentication is mandatory for all finance portal administrators.",
+      "text_b": "वित्त पोर्टल के सभी प्रशासकों के लिए दो-चरणीय प्रमाणीकरण अनिवार्य है।",
+      "label": 1,
+      "category": "multilingual_equivalent",
+      "language_a": "en",
+      "language_b": "hi",
+      "notes": "EN-HI equivalent MFA security requirement."
+    },
+    {
+      "pair_id": "val_ml_eq_03",
+      "text_a": "The warehouse dispatch team packed forty boxes for morning pickup.",
+      "text_b": "गोदाम डिस्पैच टीम ने सुबह के पिकअप के लिए 40 बक्से पैक किए।",
+      "label": 1,
+      "category": "multilingual_equivalent",
+      "language_a": "en",
+      "language_b": "hi",
+      "notes": "EN-HI equivalent logistics count (forty vs 40)."
+    },
+    {
+      "pair_id": "val_ml_eq_04",
+      "text_a": "Please retain original fuel receipts for quarterly audit verification.",
+      "text_b": "त्रैमासिक ऑडिट सत्यापन के लिए कृपया मूल ईंधन रसीदें संभाल कर रखें।",
+      "label": 1,
+      "category": "multilingual_equivalent",
+      "language_a": "en",
+      "language_b": "hi",
+      "notes": "EN-HI equivalent audit record retention rule."
+    },
+    {
+      "pair_id": "val_ml_eq_05",
+      "text_a": "Employees must report lost company laptops to IT security within two hours.",
+      "text_b": "कर्मचाऱ्यांनी कंपनीचा हरवलेला लॅपटॉप दोन तासांच्या आत आयटी सुरक्षा विभागाला कळवावा.",
+      "label": 1,
+      "category": "multilingual_equivalent",
+      "language_a": "en",
+      "language_b": "mr",
+      "notes": "EN-MR equivalent lost device incident reporting rule."
+    },
+    {
+      "pair_id": "val_ml_eq_06",
+      "text_a": "Scheduled server maintenance will take place on Sunday morning for thirty minutes.",
+      "text_b": "नियोजित सर्व्हर देखभाल रविवारी सकाळी तीस मिनिटांसाठी केली जाईल.",
+      "label": 1,
+      "category": "multilingual_equivalent",
+      "language_a": "en",
+      "language_b": "mr",
+      "notes": "EN-MR equivalent maintenance window."
+    },
+    {
+      "pair_id": "val_ml_eq_07",
+      "text_a": "Customer support agents are prohibited from exporting unmasked phone numbers.",
+      "text_b": "ग्राहक सेवा प्रतिनिधींना न लपवलेले फोन नंबर एक्सपोर्ट करण्यास मनाई आहे.",
+      "label": 1,
+      "category": "multilingual_equivalent",
+      "language_a": "en",
+      "language_b": "mr",
+      "notes": "EN-MR equivalent PII privacy policy."
+    },
+    {
+      "pair_id": "val_ml_eq_08",
+      "text_a": "Approved travel advances are settled within five working days.",
+      "text_b": "मंजूर प्रवास आगाऊ रक्कम पाच कामकाजाच्या दिवसांत जमा केली जाते.",
+      "label": 1,
+      "category": "multilingual_equivalent",
+      "language_a": "en",
+      "language_b": "mr",
+      "notes": "EN-MR equivalent finance settlement timeline."
+    },
+    {
+      "pair_id": "val_ml_eq_09",
+      "text_a": "रविवार को मुख्य भुगतान सर्वर सुबह दो बजे से तीन बजे तक बंद रहेगा।",
+      "text_b": "रविवारी मुख्य पेमेंट सर्व्हर पहाटे दोन ते तीन वाजेपर्यंत बंद राहील.",
+      "label": 1,
+      "category": "multilingual_equivalent",
+      "language_a": "hi",
+      "language_b": "mr",
+      "notes": "HI-MR equivalent maintenance downtime notice."
+    },
+    {
+      "pair_id": "val_ml_eq_10",
+      "text_a": "सभी नए कर्मचारियों को पहले सप्ताह में सुरक्षा प्रशिक्षण पूरा करना आवश्यक है।",
+      "text_b": "सर्व नवीन कर्मचाऱ्यांनी पहिल्या आठवड्यात सुरक्षा प्रशिक्षण पूर्ण करणे आवश्यक आहे.",
+      "label": 1,
+      "category": "multilingual_equivalent",
+      "language_a": "hi",
+      "language_b": "mr",
+      "notes": "HI-MR equivalent onboarding training requirement."
+    },
+    {
+      "pair_id": "val_ml_eq_11",
+      "text_a": "ऑनलाइन ऑर्डर रद्द करने पर पूरा रिफंड सात कार्यदिवसों में वापस मिलेगा।",
+      "text_b": "ऑनलाइन ऑर्डर रद्द केल्यास संपूर्ण परतावा सात कामकाजाच्या दिवसांत परत मिळेल.",
+      "label": 1,
+      "category": "multilingual_equivalent",
+      "language_a": "hi",
+      "language_b": "mr",
+      "notes": "HI-MR equivalent refund timeline."
+    },
+    {
+      "pair_id": "val_ml_eq_12",
+      "text_a": "बिक्री टीम की मासिक समीक्षा बैठक हर महीने के पहले सोमवार को होगी।",
+      "text_b": "विक्री संघाची मासिक आढावा बैठक दर महिन्याच्या पहिल्या सोमवारी होईल.",
+      "label": 1,
+      "category": "multilingual_equivalent",
+      "language_a": "hi",
+      "language_b": "mr",
+      "notes": "HI-MR equivalent monthly meeting schedule."
+    },
+    {
+      "pair_id": "val_ent_01",
+      "text_a": "Annual cloud hosting contract signed with Apex Systems for production workloads.",
+      "text_b": "Annual cloud hosting contract signed with Orion Systems for production workloads.",
+      "label": 0,
+      "category": "different_entity_similar_desc",
+      "language_a": "en",
+      "language_b": "en",
+      "notes": "Different vendor companies (Apex Systems vs Orion Systems)."
+    },
+    {
+      "pair_id": "val_ent_02",
+      "text_a": "Escalation assigned to Priya Kulkarni for regional billing reconciliation.",
+      "text_b": "Escalation assigned to Rohan Deshmukh for regional billing reconciliation.",
+      "label": 0,
+      "category": "different_entity_similar_desc",
+      "language_a": "en",
+      "language_b": "en",
+      "notes": "Different assignee person names."
+    },
+    {
+      "pair_id": "val_ent_03",
+      "text_a": "Primary fulfillment hub moved to Pune to shorten western corridor delivery times.",
+      "text_b": "Primary fulfillment hub moved to Nagpur to shorten western corridor delivery times.",
+      "label": 0,
+      "category": "different_entity_similar_desc",
+      "language_a": "en",
+      "language_b": "en",
+      "notes": "Different Indian cities (Pune vs Nagpur)."
+    },
+    {
+      "pair_id": "val_ent_04",
+      "text_a": "Security audit completed for the Inventory Service ahead of Q3 release.",
+      "text_b": "Security audit completed for the Payroll Service ahead of Q3 release.",
+      "label": 0,
+      "category": "different_entity_similar_desc",
+      "language_a": "en",
+      "language_b": "en",
+      "notes": "Different internal software services (Inventory Service vs Payroll Service)."
+    },
+    {
+      "pair_id": "val_ent_05",
+      "text_a": "नई दिल्ली क्षेत्रीय कार्यालय में बायोमेट्रिक उपस्थिति प्रणाली शुरू की गई है।",
+      "text_b": "लखनऊ क्षेत्रीय कार्यालय में बायोमेट्रिक उपस्थिति प्रणाली शुरू की गई है।",
+      "label": 0,
+      "category": "different_entity_similar_desc",
+      "language_a": "hi",
+      "language_b": "hi",
+      "notes": "Different Hindi office locations (New Delhi vs Lucknow)."
+    },
+    {
+      "pair_id": "val_ent_06",
+      "text_a": "सूर्योदय ट्रांसपोर्ट कंपनी को पश्चिम क्षेत्र के माल ढुलाई का ठेका दिया गया।",
+      "text_b": "नवयुग ट्रांसपोर्ट कंपनी को पश्चिम क्षेत्र के माल ढुलाई का ठेका दिया गया।",
+      "label": 0,
+      "category": "different_entity_similar_desc",
+      "language_a": "hi",
+      "language_b": "hi",
+      "notes": "Different Hindi vendor company names (Suryodaya vs Navyug Transport)."
+    },
+    {
+      "pair_id": "val_ent_07",
+      "text_a": "नाशिक विभागातील ग्राहक सेवा केंद्राचे नूतनीकरण पूर्ण झाले आहे.",
+      "text_b": "कोल्हापूर विभागातील ग्राहक सेवा केंद्राचे नूतनीकरण पूर्ण झाले आहे.",
+      "label": 0,
+      "category": "different_entity_similar_desc",
+      "language_a": "mr",
+      "language_b": "mr",
+      "notes": "Different Marathi cities (Nashik vs Kolhapur)."
+    },
+    {
+      "pair_id": "val_ent_08",
+      "text_a": "सह्याद्री लॉजिस्टिक्स सोबत वार्षिक पुरवठा करार करण्यात आला आहे.",
+      "text_b": "शिवनेरी लॉजिस्टिक्स सोबत वार्षिक पुरवठा करार करण्यात आला आहे.",
+      "label": 0,
+      "category": "different_entity_similar_desc",
+      "language_a": "mr",
+      "language_b": "mr",
+      "notes": "Different Marathi logistics partner names (Sahyadri vs Shivneri)."
+    },
+    {
+      "pair_id": "val_num_01",
+      "text_a": "Invoice INV-2026-4108 approved for INR 125,000 against hardware maintenance.",
+      "text_b": "Invoice INV-2026-4109 approved for INR 125,000 against hardware maintenance.",
+      "label": 0,
+      "category": "different_amounts_dates_ids",
+      "language_a": "en",
+      "language_b": "en",
+      "notes": "Different invoice identifiers (INV-2026-4108 vs INV-2026-4109)."
+    },
+    {
+      "pair_id": "val_num_02",
+      "text_a": "Vendor retainer fee set at USD 4,500 per month under the support agreement.",
+      "text_b": "Vendor retainer fee set at USD 5,400 per month under the support agreement.",
+      "label": 0,
+      "category": "different_amounts_dates_ids",
+      "language_a": "en",
+      "language_b": "en",
+      "notes": "Different monthly retainer amounts (4,500 vs 5,400)."
+    },
+    {
+      "pair_id": "val_num_03",
+      "text_a": "Compliance filing deadline for FY2025-26 is 2026-07-31 without extension.",
+      "text_b": "Compliance filing deadline for FY2025-26 is 2026-08-31 without extension.",
+      "label": 0,
+      "category": "different_amounts_dates_ids",
+      "language_a": "en",
+      "language_b": "en",
+      "notes": "Different ISO compliance deadlines (2026-07-31 vs 2026-08-31)."
+    },
+    {
+      "pair_id": "val_num_04",
+      "text_a": "Incident ticket #77412 escalated to tier-2 infrastructure support.",
+      "text_b": "Incident ticket #77489 escalated to tier-2 infrastructure support.",
+      "label": 0,
+      "category": "different_amounts_dates_ids",
+      "language_a": "en",
+      "language_b": "en",
+      "notes": "Different ticket numbers (#77412 vs #77489)."
+    },
+    {
+      "pair_id": "val_num_05",
+      "text_a": "प्रशिक्षण शुल्क 12,000 रुपये प्रति कर्मचारी निर्धारित किया गया है।",
+      "text_b": "प्रशिक्षण शुल्क 18,000 रुपये प्रति कर्मचारी निर्धारित किया गया है।",
+      "label": 0,
+      "category": "different_amounts_dates_ids",
+      "language_a": "hi",
+      "language_b": "hi",
+      "notes": "Different Hindi fee amounts (12,000 vs 18,000)."
+    },
+    {
+      "pair_id": "val_num_06",
+      "text_a": "ऑर्डर क्रमांक 88321 के अंतर्गत पांच लैपटॉप भेजे गए हैं।",
+      "text_b": "ऑर्डर क्रमांक 88394 के अंतर्गत पांच लैपटॉप भेजे गए हैं।",
+      "label": 0,
+      "category": "different_amounts_dates_ids",
+      "language_a": "hi",
+      "language_b": "hi",
+      "notes": "Different Hindi order IDs (88321 vs 88394)."
+    },
+    {
+      "pair_id": "val_num_07",
+      "text_a": "वार्षिक देखभाल कराराची अंतिम तारीख १५ मे २०२६ आहे.",
+      "text_b": "वार्षिक देखभाल कराराची अंतिम तारीख २५ मे २०२६ आहे.",
+      "label": 0,
+      "category": "different_amounts_dates_ids",
+      "language_a": "mr",
+      "language_b": "mr",
+      "notes": "Different Marathi Devanagari dates (15 May 2026 vs 25 May 2026)."
+    },
+    {
+      "pair_id": "val_num_08",
+      "text_a": "खाते क्रमांक AC-9912 वर तीन लाख रुपयांची मर्यादा मंजूर केली आहे.",
+      "text_b": "खाते क्रमांक AC-9945 वर तीन लाख रुपयांची मर्यादा मंजूर केली आहे.",
+      "label": 0,
+      "category": "different_amounts_dates_ids",
+      "language_a": "mr",
+      "language_b": "mr",
+      "notes": "Different Marathi account IDs (AC-9912 vs AC-9945)."
+    },
+    {
+      "pair_id": "val_neg_01",
+      "text_a": "External contractors are permitted to download customer billing exports.",
+      "text_b": "External contractors are not permitted to download customer billing exports.",
+      "label": 0,
+      "category": "negation_polarity_change",
+      "language_a": "en",
+      "language_b": "en",
+      "notes": "Explicit English negation ('not permitted')."
+    },
+    {
+      "pair_id": "val_neg_02",
+      "text_a": "Automated invoice reminders are enabled for overdue enterprise accounts.",
+      "text_b": "Automated invoice reminders are disabled for overdue enterprise accounts.",
+      "label": 0,
+      "category": "negation_polarity_change",
+      "language_a": "en",
+      "language_b": "en",
+      "notes": "English antonym polarity reversal (enabled vs disabled)."
+    },
+    {
+      "pair_id": "val_neg_03",
+      "text_a": "Security team approved the firewall exception request for staging.",
+      "text_b": "Security team rejected the firewall exception request for staging.",
+      "label": 0,
+      "category": "negation_polarity_change",
+      "language_a": "en",
+      "language_b": "en",
+      "notes": "English antonym polarity reversal (approved vs rejected)."
+    },
+    {
+      "pair_id": "val_neg_04",
+      "text_a": "Temporary staff should retain full write access to the production ledger.",
+      "text_b": "Temporary staff shouldn't retain full write access to the production ledger.",
+      "label": 0,
+      "category": "negation_polarity_change",
+      "language_a": "en",
+      "language_b": "en",
+      "notes": "English contracted negation ('should' vs 'shouldn't')."
+    },
+    {
+      "pair_id": "val_neg_05",
+      "text_a": "बिना प्रबंधक की अनुमति के कर्मचारी विदेशी मुद्रा भुगतान जारी कर सकते हैं।",
+      "text_b": "बिना प्रबंधक की अनुमति के कर्मचारी विदेशी मुद्रा भुगतान जारी नहीं कर सकते हैं।",
+      "label": 0,
+      "category": "negation_polarity_change",
+      "language_a": "hi",
+      "language_b": "hi",
+      "notes": "Hindi pair where both share 'बिना' while sentence B adds 'नहीं' reversing the permission."
+    },
+    {
+      "pair_id": "val_neg_06",
+      "text_a": "वार्षिक सम्मेलन में सभी क्षेत्रीय प्रतिनिधियों की उपस्थिति अनिवार्य है।",
+      "text_b": "वार्षिक सम्मेलन में सभी क्षेत्रीय प्रतिनिधियों की उपस्थिति वैकल्पिक है।",
+      "label": 0,
+      "category": "negation_polarity_change",
+      "language_a": "hi",
+      "language_b": "hi",
+      "notes": "Hindi mandatory vs optional reversal ('अनिवार्य' vs 'वैकल्पिक')."
+    },
+    {
+      "pair_id": "val_neg_07",
+      "text_a": "नवीन प्रणालीमध्ये जुने पासवर्ड पुन्हा वापरण्याची परवानगी दिली आहे.",
+      "text_b": "नवीन प्रणालीमध्ये जुने पासवर्ड पुन्हा वापरण्यास मनाई आहे.",
+      "label": 0,
+      "category": "negation_polarity_change",
+      "language_a": "mr",
+      "language_b": "mr",
+      "notes": "Marathi permission vs prohibition ('परवानगी दिली आहे' vs 'मनाई आहे')."
+    },
+    {
+      "pair_id": "val_neg_08",
+      "text_a": "तात्पुरत्या कर्मचाऱ्यांना विमा संरक्षण योजनेत समाविष्ट केले आहे.",
+      "text_b": "तात्पुरत्या कर्मचाऱ्यांना विमा संरक्षण योजनेतून वगळण्यात आले आहे.",
+      "label": 0,
+      "category": "negation_polarity_change",
+      "language_a": "mr",
+      "language_b": "mr",
+      "notes": "Marathi inclusion vs exclusion ('समाविष्ट' vs 'वगळण्यात आले')."
+    },
+    {
+      "pair_id": "val_voc_01",
+      "text_a": "The supplier requested an invoice payment extension from the client finance team.",
+      "text_b": "The client finance team requested an invoice payment extension from the supplier.",
+      "label": 0,
+      "category": "shared_vocab_different_meaning",
+      "language_a": "en",
+      "language_b": "en",
+      "notes": "Reversed subject/object roles sharing exact vocabulary."
+    },
+    {
+      "pair_id": "val_voc_02",
+      "text_a": "Database migration scripts must run before application servers are upgraded.",
+      "text_b": "Application servers must be upgraded before database migration scripts run.",
+      "label": 0,
+      "category": "shared_vocab_different_meaning",
+      "language_a": "en",
+      "language_b": "en",
+      "notes": "Opposite deployment ordering sharing nearly identical vocabulary."
+    },
+    {
+      "pair_id": "val_voc_03",
+      "text_a": "Support team closed the customer ticket after deploying the hotfix.",
+      "text_b": "Customer reopened the support ticket after the hotfix failed in production.",
+      "label": 0,
+      "category": "shared_vocab_different_meaning",
+      "language_a": "en",
+      "language_b": "en",
+      "notes": "Opposite ticket outcome with high vocabulary overlap."
+    },
+    {
+      "pair_id": "val_voc_04",
+      "text_a": "Exporting archived audit logs increases storage usage on the backup cluster.",
+      "text_b": "Deleting archived audit logs reduces storage usage on the backup cluster.",
+      "label": 0,
+      "category": "shared_vocab_different_meaning",
+      "language_a": "en",
+      "language_b": "en",
+      "notes": "Opposite operational action and storage effect."
+    },
+    {
+      "pair_id": "val_voc_05",
+      "text_a": "वित्त विभाग ने क्रय टीम से अंतिम बजट रिपोर्ट प्राप्त की।",
+      "text_b": "क्रय टीम ने वित्त विभाग से अंतिम बजट रिपोर्ट प्राप्त की।",
+      "label": 0,
+      "category": "shared_vocab_different_meaning",
+      "language_a": "hi",
+      "language_b": "hi",
+      "notes": "Hindi reversed sender/recipient roles with identical words."
+    },
+    {
+      "pair_id": "val_voc_06",
+      "text_a": "सर्वर अपग्रेड करने से पहले डेटाबेस का बैकअप लेना आवश्यक है।",
+      "text_b": "डेटाबेस बैकअप लेने से पहले सर्वर को अपग्रेड करना आवश्यक है।",
+      "label": 0,
+      "category": "shared_vocab_different_meaning",
+      "language_a": "hi",
+      "language_b": "hi",
+      "notes": "Hindi reversed procedural order."
+    },
+    {
+      "pair_id": "val_voc_07",
+      "text_a": "विक्रेत्याने खरेदी विभागाकडे प्रलंबित बिलाची मागणी केली.",
+      "text_b": "खरेदी विभागाने विक्रेत्याकडे प्रलंबित मालाची मागणी केली.",
+      "label": 0,
+      "category": "shared_vocab_different_meaning",
+      "language_a": "mr",
+      "language_b": "mr",
+      "notes": "Marathi reversed actors and requested object (pending bill vs pending goods)."
+    },
+    {
+      "pair_id": "val_voc_08",
+      "text_a": "चाचणी पूर्ण झाल्यानंतर नवीन सॉफ्टवेअर आवृत्ती प्रसिद्ध केली जाईल.",
+      "text_b": "नवीन सॉफ्टवेअर आवृत्ती प्रसिद्ध झाल्यानंतर सुरक्षा चाचणी केली जाईल.",
+      "label": 0,
+      "category": "shared_vocab_different_meaning",
+      "language_a": "mr",
+      "language_b": "mr",
+      "notes": "Marathi reversed test-before-release vs test-after-release order."
+    },
+    {
+      "pair_id": "val_len_01",
+      "text_a": "Password reset failed",
+      "text_b": "Unable to reset password",
+      "label": 1,
+      "category": "short_and_long_descriptions",
+      "language_a": "en",
+      "language_b": "en",
+      "notes": "Short 3-4 word equivalent support ticket titles."
+    },
+    {
+      "pair_id": "val_len_02",
+      "text_a": "बिल भुगतान लंबित",
+      "text_b": "चालान पेमेंट बाकी है",
+      "label": 1,
+      "category": "short_and_long_descriptions",
+      "language_a": "hi",
+      "language_b": "hi",
+      "notes": "Short Hindi equivalent billing status."
+    },
+    {
+      "pair_id": "val_len_03",
+      "text_a": "The regional warehouse audit confirmed that cold-chain sensors remained calibrated throughout the quarter. Every refrigerated truck uploaded continuous temperature telemetry to the central compliance dashboard without data gaps.",
+      "text_b": "Quarterly inspection of the regional depot verified continuous calibration of cold-storage temperature monitors. All refrigerated transport units streamed uninterrupted telemetry logs to the compliance dashboard.",
+      "label": 1,
+      "category": "short_and_long_descriptions",
+      "language_a": "en",
+      "language_b": "en",
+      "notes": "Long multi-sentence equivalent English compliance audit description."
+    },
+    {
+      "pair_id": "val_len_04",
+      "text_a": "ग्राहक सेवा केंद्रातील सर्व तिकिटे प्राथमिकता स्तरावर वर्गीकृत केली जातात आणि गंभीर तांत्रिक समस्या तातडीने अभियांत्रिकी पथकाकडे पाठवल्या जातात. नियमित चौकशीसाठी मानक प्रतिसाद वेळ चोवीस तास निश्चित केला आहे.",
+      "text_b": "हेल्पडेस्कवर येणाऱ्या सर्व तक्रारींचे प्राधान्यानुसार वर्गीकरण होते आणि तातडीच्या तांत्रिक त्रुटी लगेच अभियांत्रिकी टीमकडे वर्ग केल्या जातात. सामान्य प्रश्नांसाठी प्रमाणित उत्तर कालावधी २४ तासांचा ठेवण्यात आला आहे.",
+      "label": 1,
+      "category": "short_and_long_descriptions",
+      "language_a": "mr",
+      "language_b": "mr",
+      "notes": "Long multi-sentence equivalent Marathi support triage policy (चोवीस तास vs २४ तास)."
+    },
+    {
+      "pair_id": "val_len_05",
+      "text_a": "Password reset succeeded",
+      "text_b": "Password reset failed",
+      "label": 0,
+      "category": "short_and_long_descriptions",
+      "language_a": "en",
+      "language_b": "en",
+      "notes": "Short 3-word opposite outcomes."
+    },
+    {
+      "pair_id": "val_len_06",
+      "text_a": "स्टॉक उपलब्ध आहे",
+      "text_b": "स्टॉक संपला आहे",
+      "label": 0,
+      "category": "short_and_long_descriptions",
+      "language_a": "mr",
+      "language_b": "mr",
+      "notes": "Short Marathi opposite inventory status (in stock vs out of stock)."
+    },
+    {
+      "pair_id": "val_len_07",
+      "text_a": "The enterprise service agreement covers round-the-clock phone escalation and on-site hardware replacement within four hours for critical outages. Scheduled firmware upgrades are coordinated during Sunday maintenance windows with full customer approval.",
+      "text_b": "The enterprise service agreement covers round-the-clock phone escalation and remote diagnostics only, excluding on-site hardware replacement for critical outages. Scheduled firmware upgrades are applied automatically on Wednesday nights without prior customer approval.",
+      "label": 0,
+      "category": "short_and_long_descriptions",
+      "language_a": "en",
+      "language_b": "en",
+      "notes": "Long multi-sentence contract pair differing on on-site replacement, weekday, and prior approval."
+    },
+    {
+      "pair_id": "val_len_08",
+      "text_a": "नई खरीद नीति के अनुसार पचास हजार रुपये से अधिक के सभी सॉफ्टवेयर लाइसेंस के लिए मुख्य वित्तीय अधिकारी की लिखित स्वीकृति अनिवार्य है। छोटे नवीनीकरण विभागीय प्रमुख स्वयं अनुमोदित कर सकते हैं।",
+      "text_b": "नई खरीद नीति के अनुसार पचास हजार रुपये से अधिक के सभी हार्डवेयर उपकरणों के लिए मुख्य वित्तीय अधिकारी की लिखित स्वीकृति अनिवार्य है। सॉफ्टवेयर लाइसेंस का नवीनीकरण मुख्य वित्तीय अधिकारी के पास नहीं भेजा जाता।",
+      "label": 0,
+      "category": "short_and_long_descriptions",
+      "language_a": "hi",
+      "language_b": "hi",
+      "notes": "Long multi-sentence Hindi policy pair differing on software vs hardware and negation on CFO approval."
+    }
+  ]
+}

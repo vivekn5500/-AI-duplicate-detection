@@ -1,0 +1,48 @@
+{
+  "scenario": "Scenario D — Multilingual Business Records",
+  "total_records": 12,
+  "expected_duplicate_pairs": [
+    [
+      1,
+      2
+    ],
+    [
+      1,
+      3
+    ],
+    [
+      2,
+      3
+    ],
+    [
+      4,
+      5
+    ]
+  ],
+  "expected_different_with_critical_diff": [
+    [
+      6,
+      7
+    ],
+    [
+      8,
+      9
+    ],
+    [
+      10,
+      11
+    ]
+  ],
+  "uncertain_pairs": [],
+  "expected_unique_records": [
+    12
+  ],
+  "notes": {
+    "1-2-3": "Same electricity bill payment across English, Hindi, and Marathi",
+    "4-5": "Same Sunday server maintenance across English and Hindi",
+    "6-7": "Hindi approval vs rejection (स्वीकृत vs अस्वीकृत)",
+    "8-9": "Marathi quantity difference (५०० vs २५००)",
+    "10-11": "Marathi city difference (मुंबई vs नागपूर)",
+    "12": "Unique Marathi fire safety training attendance log"
+  }
+}

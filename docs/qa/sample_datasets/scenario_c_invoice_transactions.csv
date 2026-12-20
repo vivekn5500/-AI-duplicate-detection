@@ -1,0 +1,15 @@
+Transaction_Description,Invoice_No,Posting_Date,Amount_USD,Payment_Status,Department
+Monthly AWS cloud server hosting charges for production cluster,INV-1001,2026-03-01,1450,Paid,Engineering
+Monthly AWS cloud server hosting charges for production cluster,INV-1001,2026-03-01,1450,Paid,Finance
+Vendor settlement for office catering invoice INV-2041,INV-2041,2026-03-05,620,Paid,Admin
+Vendor settlement for office catering invoice INV-2098,INV-2098,2026-03-05,620,Paid,Admin
+Quarterly software subscription renewal due on March 15 2026,INV-3011,2026-03-15,900,Scheduled,IT
+Quarterly software subscription renewal due on June 15 2026,INV-3012,2026-06-15,900,Scheduled,IT
+Freight shipping reimbursement for shipment USD 450,INV-4010,2026-03-18,450,Paid,Logistics
+Freight shipping reimbursement for shipment USD 1850,INV-4011,2026-03-18,1850,Paid,Logistics
+Reimbursement claim for client travel was approved,INV-5010,2026-03-20,320,Approved,Sales
+Reimbursement claim for client travel was not approved,INV-5011,2026-03-20,320,Rejected,Sales
+Customer refund completed for cancelled order,INV-6010,2026-03-22,110,Completed,Support
+Customer refund pending for cancelled order,INV-6011,2026-03-22,110,Pending,Support
+Annual fire extinguisher inspection and safety certification fee,INV-7010,2026-03-25,275,Paid,Facilities
+New employee workstation laptop procurement,INV-8010,2026-03-28,1600,Paid,IT
