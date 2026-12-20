@@ -1,0 +1,11 @@
+Text,Language,Topic,Reference
+Monthly office electricity bill payment completed,EN,Utilities,ML-1
+मासिक कार्यालय बिजली बिल भुगतान पूरा हुआ,HI,Utilities,ML-2
+मासिक कार्यालय वीज बिल भरणा पूर्ण झाला,MR,Utilities,ML-3
+आज मौसम बहुत सुहावना है,HI,Weather,ML-4
+आज मौसम बहुत सुहावना है,HI,Weather,ML-5
+पुणे शाखेतील नवीन संगणक खरेदी प्रस्ताव मंजूर झाला,MR,IT,ML-6
+ग्राहक चालान राशि 500 रुपये प्राप्त हुई,HI,Billing,ML-7
+ग्राहक चालान राशि 9500 रुपये प्राप्त हुई,HI,Billing,ML-8
+Café receipt for office supplies,EN-NFC,Expenses,ML-9
+Café receipt for office supplies,EN-NFD,Expenses,ML-10

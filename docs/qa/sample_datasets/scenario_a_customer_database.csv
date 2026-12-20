@@ -1,0 +1,15 @@
+Customer_Summary,Customer_ID,Contact_Name,Email,Phone,City,Notes
+Acme Retail Solutions — West Zone wholesale buyer,CUST-1001,R. Sharma,billing@acmeretail.example,+91-98200-11101,Mumbai,Primary account
+Acme Retail Solutions — West Zone wholesale buyer,CUST-1002,R. Sharma,accounts@acmeretail.example,+91-98200-11102,Mumbai,Duplicate upload
+Northstar Logistics Pvt Ltd primary corporate freight account in Pune,CUST-1003,A. Kulkarni,ops@northstar.example,+91-98220-22201,Pune,Active contract
+Northstar Logistics corporate freight customer account located in Pune,CUST-1004,A. Kulkarni,ops@northstar.example,+91-98220-22201,Pune,CRM import
+Global Tech Services — enterprise software support client in Mumbai,CUST-1005,N. Verma,support@globaltech.example,+91-98111-33301,Mumbai,Separate client
+Summit Tech Services — enterprise software support client in Delhi,CUST-1006,K. Mehta,help@summittech.example,+91-98111-44402,Delhi,Separate client
+Enterprise onboarding account for client ID CUST-401,CUST-401,P. Nair,pnair@client401.example,+91-98450-55501,Bengaluru,Account 401
+Enterprise onboarding account for client ID CUST-889,CUST-889,S. Iyer,siyer@client889.example,+91-98450-66602,Bengaluru,Account 889
+Horizon Healthcare Clinic — annual diagnostic supply subscriber,CUST-1009,Dr. Rao,clinic@horizonhealth.example,+91-98700-77701,Hyderabad,Clinic wing
+Horizon Healthcare Diagnostics — annual supply subscriber,CUST-1010,M. Deshmukh,lab@horizonhealth.example,+91-98700-77799,Hyderabad,Lab wing
+Greenfield Agro Cooperative — seasonal grain buyer,CUST-1011,V. Patil,,,Nashik,Missing phone and email
+,CUST-1012,Walk-in Customer,,,Surat,Blank first-column description
+Bluewave Courier Services — monthly parcel pickup client,CUST-1013,T. Joshi,pickup@bluewave.example,+91-98900-88801,Pune,English entry
+ब्लूवेव कूरियर सर्विसेज — मासिक पार्सल पिकअप ग्राहक,CUST-1014,T. Joshi,pickup@bluewave.example,+91-98900-88801,Pune,Hindi entry

@@ -1,7 +1,7 @@
 # DupDetector AI — Security and Access Requirements
 
 **Priority:** Mandatory development constraints  
-**Status:** Security baseline for the current academic prototype
+**Status:** Initial security baseline (see root `SECURITY.md` for current implemented protections, including HTML escaping, opt-in translation, upload bounds, and CSV formula-injection neutralization)
 
 ## 1. Security objectives
 

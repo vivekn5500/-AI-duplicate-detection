@@ -2,14 +2,14 @@
 
 **Project:** Multilingual AI-Based Duplicate Detection System  
 **Application:** DupDetector AI  
-**Document status:** Initial baseline — validate against the current repository before implementation  
+**Document status:** Historical initial baseline (superseded on implemented features by `README.md`, `docs/qa/`, and the checked-out codebase)  
 **Project type:** MCA major-project academic prototype
 
 ## 1. Product summary
 
 DupDetector AI is a Python-based application intended to identify potentially duplicate or semantically similar text records. Unlike exact-string matching, it compares the semantic representations of text. It also aims to compare records written in different languages through a translation-assisted workflow.
 
-The current documented implementation uses Streamlit, Sentence-BERT (`all-MiniLM-L6-v2`), Deep Translator, and cosine similarity. Treat this as the documented baseline, not proof that every feature is currently working. Verify behavior in source code and through tests.
+The current implementation uses Streamlit (light theme), Sentence-BERT (`paraphrase-multilingual-MiniLM-L12-v2`), a rule-based hybrid critical-difference engine, opt-in Deep Translator, cosine similarity, human-in-the-loop review with reconciliation, and 8 validated CSV exports. Historical planning statements below reflect the original baseline; verify live behavior in source code and `tests/`.
 
 ## 2. Problem statement
 

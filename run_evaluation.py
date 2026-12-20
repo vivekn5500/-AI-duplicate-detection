@@ -1,6 +1,6 @@
 """Standalone CLI and pure-Python evaluation runner for DupDetector AI.
 
-Evaluates the actual SentenceTransformer model (`all-MiniLM-L6-v2`) against
+Evaluates the actual SentenceTransformer model (`paraphrase-multilingual-MiniLM-L12-v2`) against
 `eval/benchmark_pairs.json` using `text_utils.clean_text`, `pipeline_utils`
 embedding/similarity validation, and `eval_utils` threshold-sweep metrics.
 

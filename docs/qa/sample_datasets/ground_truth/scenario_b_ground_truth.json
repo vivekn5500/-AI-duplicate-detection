@@ -1,0 +1,47 @@
+{
+  "scenario": "Scenario B — Product Catalogue Cleanup",
+  "total_records": 14,
+  "expected_duplicate_pairs": [
+    [
+      1,
+      2
+    ],
+    [
+      3,
+      4
+    ]
+  ],
+  "expected_different_with_critical_diff": [
+    [
+      5,
+      6
+    ],
+    [
+      7,
+      8
+    ],
+    [
+      9,
+      10
+    ],
+    [
+      11,
+      12
+    ]
+  ],
+  "uncertain_pairs": [],
+  "expected_unique_records": [
+    13,
+    14
+  ],
+  "notes": {
+    "1-2": "Exact repeated product description",
+    "3-4": "Equivalent wireless mouse described with synonyms ('Wireless' vs 'Cordless')",
+    "5-6": "Different printer models (LJ-400 vs LJ-520)",
+    "7-8": "Different pack quantities (500 vs 2500 sheets)",
+    "9-10": "Different annual prices (USD 120 vs USD 240)",
+    "11-12": "Similar steel insulated drinkware, different items & sizes (Water Bottle 750ml vs Coffee Mug 350ml)",
+    "13": "Unique shredder",
+    "14": "Unique LED desk lamp"
+  }
+}

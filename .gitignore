@@ -1,4 +1,55 @@
+# --- Python virtual environments & bytecode ---
 venv/
+.venv/
+env/
 __pycache__/
 *.pyc
+*.py[cod]
+*$py.class
+*.so
+.Python
+
+# --- Testing, coverage & lint caches ---
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.coverage
+.coverage.*
+htmlcov/
+
+# --- Secrets & local environment config ---
+.env
+.env.*
+!.env.example
+.streamlit/secrets.toml
+
+# --- Temporary artifacts, logs & generated outputs ---
 graph.html
+*.log
+*.tmp
+*.bak
+*.swp
+*.swo
+*.crdownload
+*.part
+
+# --- Legacy local backup files ---
+app_backup.py
+
+# --- Temporary browser profiles & local QA logs ---
+# qa_test_data/ as a whole is intentionally NOT ignored so QA/UAT reports,
+# audit docs, datasets, and verification JSONs remain visible.
+_chrome_profile*/
+qa_test_data/logs/
+
+# --- Generated model / ML caches ---
+.cache/huggingface/
+*.safetensors
+*.bin
+
+# --- OS & IDE metadata ---
+.DS_Store
+Thumbs.db
+Desktop.ini
+.vscode/
+.idea/

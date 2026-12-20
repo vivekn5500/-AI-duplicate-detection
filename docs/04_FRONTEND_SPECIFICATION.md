@@ -1,6 +1,6 @@
 # DupDetector AI — Frontend Specification
 
-**Status:** Preserve existing UI; inspect source styles and screenshots before changing visual design.
+**Status:** Historical initial frontend specification. *Current UI note:* The application now uses a **warm light theme** (`#F8F7F4` background, `#1D4ED8` primary accent in `.streamlit/config.toml`) with a top-navigation upload workspace (`CSV` / `PDF` / `Text`), interactive review tabs, reconciliation panel, and `Downloads (8)` hub. Dark-theme references below describe the superseded pre-redesign prototype.
 
 ## 1. Purpose
 
@@ -8,7 +8,7 @@ Define the behavior and visual expectations of the existing Streamlit dashboard.
 
 ## 2. Current documented interface
 
-The application is a custom dark-themed Streamlit dashboard branded **DUPDETECTOR AI**.
+The original prototype was a custom dark-themed Streamlit dashboard branded **DUPDETECTOR AI**. *(Superseded: the active application uses a light theme configured in `.streamlit/config.toml`.)*
 
 The documented sidebar includes:
 1. Ingestion Channel.
@@ -35,7 +35,7 @@ Verify all labels and sections against the current app before modifying them.
 ## 3. Visual design rules
 
 ### Preserve first
-- Retain the existing dark theme and DupDetector AI identity.
+- Retain the established light theme (`.streamlit/config.toml`) and DupDetector AI identity (the initial baseline used a dark theme prior to the UI redesign).
 - Do not redesign the dashboard from scratch.
 - Do not replace the current visual language with a generic template.
 - Inspect existing CSS, Streamlit theme configuration, screenshots, and component styles before changing values.
@@ -141,7 +141,7 @@ Therefore:
 
 ## 9. Frontend change acceptance criteria
 
-- Existing brand and dark theme are preserved.
+- Existing brand and current light theme (`.streamlit/config.toml`) are preserved.
 - All current input methods remain functional.
 - Labels accurately describe accepted inputs.
 - Loading, empty, success, and error states are understandable.

@@ -13,7 +13,7 @@
 6. Mark the ticket complete only after verification.
 7. Do not start dependent tickets until prerequisites pass.
 
-Statuses below start as **Not started**. Update them only after real verification.
+Statuses below started as **Not started** in the original ticket plan and are preserved as historical planning records. *(Many phases — including modularization, hybrid matching, evaluation, T-20 review/reconciliation/8 CSV exports, T-21/T-23 UI updates, T-24 UAT, and T-26 security fixes — have since been executed; consult Git history, `README.md`, and `docs/qa/` for current status.)*
 
 ## Phase 0 — Safe baseline and repository understanding
 
@@ -184,7 +184,7 @@ Statuses below start as **Not started**. Update them only after real verificatio
 **Priority:** P2 | **Depends on:** T-13 | **Status:** Not started
 
 **Prompt**
-> Implement only this approved UI issue: [INSERT ONE SPECIFIC ISSUE]. Preserve the current dark theme, brand, layout, and working interactions. List files to change first. Do not alter processing logic or add new features. After the change, provide a manual test checklist and screenshot comparison.
+> Implement only this approved UI issue: [INSERT ONE SPECIFIC ISSUE]. Preserve the current light theme (`.streamlit/config.toml`), brand, layout, and working interactions. List files to change first. Do not alter processing logic or add new features. After the change, provide a manual test checklist and screenshot comparison.
 
 **Acceptance criteria**
 - Only the selected issue is addressed.

@@ -1,6 +1,6 @@
 # DupDetector AI — Technical Architecture Document
 
-**Status:** Initial architecture baseline. Repository inspection is mandatory before code changes.
+**Status:** Initial architecture baseline (historical). *Current codebase note:* core logic is modularized across root Python modules (`upload_utils.py`, `text_utils.py`, `model_utils.py`, `translation_utils.py`, `hybrid_matching.py`, `pipeline_utils.py`, `graph_utils.py`, `html_utils.py`, `review_utils.py`, `export_utils.py`, `eval_utils.py`) alongside `app.py` and `run_evaluation.py`, using `paraphrase-multilingual-MiniLM-L12-v2` and Python `3.11+`. See `README.md` for the current overview.
 
 ## 1. Architecture principles
 
@@ -14,12 +14,12 @@
 
 | Area | Documented technology | Verification required |
 |---|---|---|
-| Language | Python | Check supported Python version and project config. |
+| Language | Python `3.11+` | Tested on Python `3.11.9` (`pandas`, `networkx`, `scikit-learn`, `numpy` require `>=3.11`). |
 | UI/application runtime | Streamlit | Inspect entry point and version. |
 | Data processing | Pandas, NumPy | Inspect imports and requirements. |
 | Translation | Deep Translator | Confirm current implementation and provider behavior. |
 | Embeddings | Sentence Transformers | Confirm model-loading code. |
-| Embedding model | `all-MiniLM-L6-v2` | Confirm exact model identifier. |
+| Embedding model | `paraphrase-multilingual-MiniLM-L12-v2` | Confirmed in `model_utils.py` (384-dim embeddings; default threshold `0.75`). |
 | Similarity | Scikit-learn cosine similarity | Confirm implementation and normalization. |
 | PDF extraction | PyMuPDF (`fitz`) | Confirm extraction and page handling. |
 | Graph | NetworkX and PyVis | Confirm graph construction and rendering. |
