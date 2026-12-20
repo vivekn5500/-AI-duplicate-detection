@@ -2,12 +2,19 @@
 
 import ast
 import json
+import os
 import re
 import sys
 import unittest
 from pathlib import Path
+from unittest.mock import patch
+
+import numpy as np
+import streamlit as st
+from streamlit.testing.v1 import AppTest
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
+APP_PATH = REPO_ROOT / "app.py"
 if str(REPO_ROOT) not in sys.path:
     sys.path.insert(0, str(REPO_ROOT))
 
@@ -264,6 +271,95 @@ class TestAppIntegrationWiring(unittest.TestCase):
         self.assertNotIn("{original_data[i]}</div>", app_source)
         self.assertNotIn("{original_data[j]}</div>", app_source)
         self.assertNotIn("G.add_node(i, label=label_text, title=str(text))", app_source)
+        self.assertNotIn("clean_html_for_markdown(ctx['source_name'])", app_source)
+        self.assertNotIn('clean_html_for_markdown(ctx["source_name"])', app_source)
+        self.assertIn("escape_html(ctx['source_name'])", app_source)
+
+
+class _FakeCsvUpload:
+    """Minimal UploadedFile stand-in for filename XSS regression testing."""
+
+    def __init__(self, name, payload):
+        self.name = name
+        self._payload = payload
+        self.size = len(payload)
+
+    def getvalue(self):
+        return self._payload
+
+
+class TestUploadedFilenameEscaping(unittest.TestCase):
+    """Verify SEC-01: uploaded filenames are escaped safely in upload preview and results header."""
+
+    def setUp(self):
+        self._orig_cwd = os.getcwd()
+        os.chdir(REPO_ROOT)
+        st.cache_resource.clear()
+
+    def tearDown(self):
+        st.cache_resource.clear()
+        os.chdir(self._orig_cwd)
+
+    def _run_csv_and_collect_markdown(self, filename):
+        csv_upload = _FakeCsvUpload(
+            filename,
+            b"Description,Owner\nAlpha record,Alice\nAlpha record,Bob\n",
+        )
+        embs = np.array([[1.0, 0.0], [1.0, 0.0]], dtype=float)
+
+        class FakeModel:
+            def encode(self, texts):
+                return embs
+
+        with patch("model_utils.SentenceTransformer", return_value=FakeModel()):
+            with patch("streamlit.file_uploader", return_value=csv_upload):
+                at = AppTest.from_file(str(APP_PATH), default_timeout=30)
+                at.run()
+                upload_md = "\n".join(m.value for m in at.markdown)
+                at.session_state["_w_csv_file"] = csv_upload
+                next(b for b in at.button if b.label == "Find Duplicates").click()
+                at.run()
+                self.assertEqual(list(at.exception), [])
+                results_md = "\n".join(m.value for m in at.markdown)
+                return upload_md, results_md
+
+    def test_html_tags_and_script_injection_in_filename_are_escaped(self):
+        malicious_names = [
+            "<script>alert(1)</script>.csv",
+            '<img src=x onerror="alert(1)">.csv',
+            "<b>bold</b>_report.csv",
+        ]
+        for fname in malicious_names:
+            with self.subTest(filename=fname):
+                upload_md, results_md = self._run_csv_and_collect_markdown(fname)
+                expected = escape_html(fname)
+                for md_output in (upload_md, results_md):
+                    self.assertNotIn("<script>", md_output)
+                    self.assertNotIn("<img ", md_output)
+                    self.assertNotIn("<b>bold</b>", md_output)
+                    self.assertIn(f"<strong>{expected}</strong>", md_output)
+
+    def test_event_handler_quotes_and_special_chars_escaped_without_double_escaping(self):
+        fname = 'A & B "Q4" \'Final\' <v2> " onmouseover="alert(1).csv'
+        upload_md, results_md = self._run_csv_and_collect_markdown(fname)
+        expected = "A &amp; B &quot;Q4&quot; &#x27;Final&#x27; &lt;v2&gt; &quot; onmouseover=&quot;alert(1).csv"
+        for md_output in (upload_md, results_md):
+            self.assertIn(f"<strong>{expected}</strong>", md_output)
+            self.assertNotIn("&amp;amp;", md_output)
+            self.assertNotIn("&amp;lt;", md_output)
+            self.assertNotIn("&amp;quot;", md_output)
+            self.assertNotIn("<v2>", md_output)
+
+    def test_unicode_devanagari_and_normal_filenames_preserved(self):
+        legit_names = [
+            "मराठी_ग्राहक_डेटा_हिंदी_2026 (Final).csv",
+            "customer_records_2026-Q4 (final) v1.2.csv",
+        ]
+        for fname in legit_names:
+            with self.subTest(filename=fname):
+                upload_md, results_md = self._run_csv_and_collect_markdown(fname)
+                self.assertIn(f"<strong>{fname}</strong>", upload_md)
+                self.assertIn(f"<strong>{fname}</strong>", results_md)
 
 
 if __name__ == "__main__":

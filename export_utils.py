@@ -29,6 +29,7 @@ from review_utils import (
     reconcile_csv_decisions,
     validate_reconciliation,
 )
+from upload_utils import sanitize_csv_cell
 
 
 def _resolve_record_number(index, record_indices=None):
@@ -47,9 +48,30 @@ def _build_group_lookup(groups):
     return group_by_node
 
 
-def dataframe_to_csv_bytes(df):
-    """Serialize a DataFrame cleanly as UTF-8-SIG CSV bytes for spreadsheet compatibility."""
-    return df.to_csv(index=False).encode("utf-8-sig")
+def dataframe_to_csv_bytes(df, sanitize_formulas=True):
+    """Serialize a DataFrame as UTF-8-SIG CSV bytes with optional formula-injection protection.
+
+    When sanitize_formulas=True (default), dangerous formula-like string cells
+    are prefixed with a leading single quote ("'") on a fresh copy so spreadsheet
+    applications do not evaluate them as formulas, without mutating `df`.
+    """
+    if not sanitize_formulas:
+        return df.to_csv(index=False).encode("utf-8-sig")
+
+    safe_columns = [sanitize_csv_cell(col) if isinstance(col, str) else col for col in df.columns]
+    col_data = {}
+    for col_idx in range(df.shape[1]):
+        series = df.iloc[:, col_idx]
+        if pd.api.types.is_numeric_dtype(series.dtype):
+            col_data[col_idx] = series.tolist()
+        else:
+            col_data[col_idx] = [
+                sanitize_csv_cell(val) if isinstance(val, str) else val
+                for val in series.tolist()
+            ]
+    safe_df = pd.DataFrame(col_data)
+    safe_df.columns = safe_columns
+    return safe_df.to_csv(index=False).encode("utf-8-sig")
 
 
 def build_csv_record_row_mapping(csv_dataset, record_indices):
@@ -66,11 +88,24 @@ def build_preserved_csv_dataframe(csv_dataset, row_indices=None):
     return csv_dataset.to_dataframe(row_indices=row_indices)
 
 
-def export_preserved_csv_bytes(csv_dataset, row_indices=None, encoding="utf-8-sig"):
-    """Serialize preserved original CSV dataset bytes with intact quoting, delimiters, and Unicode."""
+def export_preserved_csv_bytes(
+    csv_dataset,
+    row_indices=None,
+    encoding="utf-8-sig",
+    sanitize_formulas=True,
+):
+    """Serialize preserved original CSV dataset bytes with intact quoting, delimiters, and Unicode.
+
+    When sanitize_formulas=True (default), formula-like values are prefixed with
+    a leading apostrophe in exported CSV bytes without modifying `csv_dataset`.
+    """
     if csv_dataset is None:
         raise ValueError("csv_dataset must not be None.")
-    return csv_dataset.to_csv_bytes(row_indices=row_indices, encoding=encoding)
+    return csv_dataset.to_csv_bytes(
+        row_indices=row_indices,
+        encoding=encoding,
+        sanitize_formulas=sanitize_formulas,
+    )
 
 
 def build_duplicate_records_report(
@@ -332,8 +367,14 @@ def _make_unique_display_columns(columns):
     return unique_cols
 
 
-def _serialize_rows_to_csv_bytes(headers, rows, delimiter=",", encoding="utf-8-sig"):
-    """Write exact headers and string cell rows cleanly using RFC-4180 quoting."""
+def _serialize_rows_to_csv_bytes(
+    headers,
+    rows,
+    delimiter=",",
+    encoding="utf-8-sig",
+    sanitize_formulas=True,
+):
+    """Write headers and cell rows cleanly using RFC-4180 quoting and optional formula safety."""
     buf = io.StringIO(newline="")
     writer = csv.writer(
         buf,
@@ -343,9 +384,14 @@ def _serialize_rows_to_csv_bytes(headers, rows, delimiter=",", encoding="utf-8-s
         quoting=csv.QUOTE_MINIMAL,
         lineterminator="\n",
     )
-    writer.writerow(list(headers))
-    for row in rows:
-        writer.writerow(list(row))
+    if sanitize_formulas:
+        writer.writerow([sanitize_csv_cell(col) for col in headers])
+        for row in rows:
+            writer.writerow([sanitize_csv_cell(cell) for cell in row])
+    else:
+        writer.writerow(list(headers))
+        for row in rows:
+            writer.writerow(list(row))
     return buf.getvalue().encode(encoding)
 
 
@@ -355,13 +401,19 @@ def build_cleaned_csv_dataframe(csv_dataset, reconciliation):
     return csv_dataset.to_dataframe(row_indices=reconciliation.retained_row_indices)
 
 
-def export_cleaned_csv_bytes(csv_dataset, reconciliation, encoding="utf-8-sig"):
-    """Serialize the cleaned CSV dataset preserving all original headers, cells, and row order."""
+def export_cleaned_csv_bytes(
+    csv_dataset,
+    reconciliation,
+    encoding="utf-8-sig",
+    sanitize_formulas=True,
+):
+    """Serialize the cleaned CSV dataset preserving headers, cells, row order, and spreadsheet safety."""
     validate_reconciliation(reconciliation, csv_dataset)
     return export_preserved_csv_bytes(
         csv_dataset,
         row_indices=reconciliation.retained_row_indices,
         encoding=encoding,
+        sanitize_formulas=sanitize_formulas,
     )
 
 
@@ -396,14 +448,20 @@ def build_excluded_records_dataframe(csv_dataset, reconciliation):
     return pd.DataFrame(data_rows, columns=_make_unique_display_columns(full_headers))
 
 
-def export_excluded_records_csv_bytes(csv_dataset, reconciliation, encoding="utf-8-sig"):
-    """Serialize excluded original records with audit columns and exact original CSV columns."""
+def export_excluded_records_csv_bytes(
+    csv_dataset,
+    reconciliation,
+    encoding="utf-8-sig",
+    sanitize_formulas=True,
+):
+    """Serialize excluded original records with audit columns, original columns, and formula protection."""
     full_headers, data_rows = _excluded_record_rows_data(csv_dataset, reconciliation)
     return _serialize_rows_to_csv_bytes(
         full_headers,
         data_rows,
         delimiter=",",
         encoding=encoding,
+        sanitize_formulas=sanitize_formulas,
     )
 
 
@@ -444,14 +502,21 @@ def build_unique_records_report(csv_dataset, review_plan, reconciliation):
     return pd.DataFrame(data_rows, columns=_make_unique_display_columns(full_headers))
 
 
-def export_unique_records_csv_bytes(csv_dataset, review_plan, reconciliation, encoding="utf-8-sig"):
-    """Serialize unique records report bytes preserving exact original CSV headers and cells."""
+def export_unique_records_csv_bytes(
+    csv_dataset,
+    review_plan,
+    reconciliation,
+    encoding="utf-8-sig",
+    sanitize_formulas=True,
+):
+    """Serialize unique records report bytes preserving headers, cells, and spreadsheet formula safety."""
     full_headers, data_rows = _unique_record_rows_data(csv_dataset, review_plan, reconciliation)
     return _serialize_rows_to_csv_bytes(
         full_headers,
         data_rows,
         delimiter=",",
         encoding=encoding,
+        sanitize_formulas=sanitize_formulas,
     )
 
 

@@ -16,6 +16,49 @@ MAX_PDF_PAGES = 100
 MAX_RECORDS = 1000
 
 _ALLOWED_CONTROL_CHARS = {"\t", "\n", "\r"}
+_NEGATIVE_NUMBER_RE = re.compile(r"^-(?:\d+(?:\.\d+)?|\.\d+)$")
+_HYPHEN_ONLY_RE = re.compile(r"^-{2,}$")
+_FORMULA_TRIGGER_CHARS = ("=", "+", "-", "@")
+_DIRECT_CONTROL_FORMULA_PREFIXES = ("\t", "\r")
+
+
+def sanitize_csv_cell(value):
+    """Neutralize spreadsheet formula-injection payloads in a CSV cell at export time.
+
+    Spreadsheet applications (Excel, LibreOffice Calc, Google Sheets) can evaluate
+    cells starting with '=', '+', '-', '@', tab, or carriage return (including when
+    preceded by leading whitespace or ASCII control characters) as formulas.
+    Ordinary negative decimal numbers (e.g., '-42', '-123.45'), repeated hyphen
+    placeholders ('---'), numeric types, Unicode/Devanagari text, and normal
+    identifiers/dates are preserved intact.
+
+    Spreadsheet-safe exports may therefore prefix dangerous formula-like strings
+    with a leading single quote ("'"), representing them differently from raw input
+    without mutating the original in-memory dataset.
+    """
+    if not isinstance(value, str) or value == "":
+        return value
+
+    if _NEGATIVE_NUMBER_RE.fullmatch(value) or _HYPHEN_ONLY_RE.fullmatch(value):
+        return value
+
+    if value[0] in _DIRECT_CONTROL_FORMULA_PREFIXES:
+        return "'" + value
+
+    idx = 0
+    length = len(value)
+    while idx < length:
+        ch = value[idx]
+        code = ord(ch)
+        if ch.isspace() or code < 32 or code == 127:
+            idx += 1
+        else:
+            break
+
+    if idx < length and value[idx] in _FORMULA_TRIGGER_CHARS:
+        return "'" + value
+
+    return value
 
 
 @dataclass(frozen=True)
@@ -113,8 +156,8 @@ class CsvDataset:
         data = [list(row.cells) for row in selected_rows]
         return pd.DataFrame(data, columns=list(self.headers))
 
-    def to_csv_bytes(self, row_indices=None, encoding="utf-8-sig"):
-        """Serialize headers and selected rows cleanly with original delimiter and quoting."""
+    def to_csv_bytes(self, row_indices=None, encoding="utf-8-sig", sanitize_formulas=True):
+        """Serialize headers and selected rows cleanly with optional spreadsheet formula neutralization."""
         if row_indices is None:
             selected_rows = self.rows
         else:
@@ -131,9 +174,14 @@ class CsvDataset:
             quoting=csv.QUOTE_MINIMAL,
             lineterminator="\n",
         )
-        writer.writerow(list(self.headers))
-        for row in selected_rows:
-            writer.writerow(list(row.cells))
+        if sanitize_formulas:
+            writer.writerow([sanitize_csv_cell(col) for col in self.headers])
+            for row in selected_rows:
+                writer.writerow([sanitize_csv_cell(cell) for cell in row.cells])
+        else:
+            writer.writerow(list(self.headers))
+            for row in selected_rows:
+                writer.writerow(list(row.cells))
         return buf.getvalue().encode(encoding)
 
 

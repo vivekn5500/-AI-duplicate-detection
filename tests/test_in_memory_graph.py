@@ -140,7 +140,11 @@ class TestInMemoryGraphGeneration(unittest.TestCase):
             "graph_html = create_graph(original_data, similarity_matrix, threshold, height=graph_height)",
             source,
         )
-        self.assertIn("components.html(graph_html, height=graph_height + 10)", source)
+        self.assertIn(
+            'st.iframe(graph_html, width="stretch", height=graph_height + 10)',
+            source,
+        )
+        self.assertNotIn("components.html(", source)
 
 
 if __name__ == "__main__":

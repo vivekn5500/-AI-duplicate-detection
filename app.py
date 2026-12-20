@@ -4,7 +4,6 @@ import json
 import networkx as nx
 import pandas as pd
 import streamlit as st
-import streamlit.components.v1 as components
 import yake
 from pyvis.network import Network
 from sklearn.metrics.pairwise import cosine_similarity
@@ -1628,7 +1627,7 @@ def _render_graph_panel(ctx, checkbox_key):
         st.session_state["_cached_graph_key"] = graph_cache_key
         st.session_state["_cached_graph_html"] = graph_html
 
-    components.html(graph_html, height=graph_height + 10)
+    st.iframe(graph_html, width="stretch", height=graph_height + 10)
 
 
 def _render_matrix_panel(ctx):
@@ -3271,7 +3270,7 @@ def _render_csv_download_results_section(
         f"""
         <div class="summary-callout">
             <strong>Reconciliation Status:</strong> Verified &mdash; Original ({rec.original_count}) = Retained ({rec.retained_count}) + Excluded ({rec.excluded_count}). All 8 CSV exports are validated and ready to download.<br/>
-            <span style="font-size:0.84rem;">{escape_html(review_readiness_note)}</span>
+            <span style="font-size:0.84rem;">{escape_html(review_readiness_note)} For spreadsheet safety, downloaded CSV cells starting with formula indicators (<code>=</code>, <code>+</code>, <code>-</code>, <code>@</code>, tab, or CR) are prefixed with a leading apostrophe (<code>&#x27;</code>); original in-memory records remain unchanged.</span>
         </div>
         """
     )
@@ -3920,7 +3919,7 @@ elif active_page == "Analysis Results":
                 f"""
                 <div class="page-hero" style="margin-bottom:0.4rem;">
                     <h1>Your analysis results</h1>
-                    <p>Here's what we found in your data. &middot; Source: <strong>{clean_html_for_markdown(ctx['source_name'])}</strong></p>
+                    <p>Here's what we found in your data. &middot; Source: <strong>{escape_html(ctx['source_name'])}</strong></p>
                 </div>
                 """
             )
@@ -4152,7 +4151,8 @@ elif active_page == "Downloads":
 
             st.info(
                 "Safe Export Policy: These CSV exports are read-only audit reports. DupDetector AI never removes records, "
-                "merges clusters, or overwrites conflicting facts automatically."
+                "merges clusters, or overwrites conflicting facts automatically. For spreadsheet safety, cells beginning "
+                "with formula indicators (=, +, -, @, tab, or CR) are prefixed with a leading apostrophe (') in downloaded CSVs."
             )
 
             exports = [
@@ -4410,6 +4410,6 @@ elif active_page == "About DupDetector AI":
         - **Processing Limits:** Up to **{MAX_RECORDS:,} records**, **{MAX_UPLOAD_SIZE_BYTES // (1024 * 1024)} MB** per uploaded file, and **{MAX_PDF_PAGES} PDF pages**.
         - **Matching Engine:** `paraphrase-multilingual-MiniLM-L12-v2` combined with hybrid entity, numeric, date, identifier, negation, actor-role, and event-order checks (default cutoff `0.75`).
         - **Privacy Guarantee:** Analysis runs 100% locally by default. External Google Translate integration is strictly opt-in under **Advanced Settings**.
-        - **Deferred to Future Release (T-20):** Automated deduplicated dataset export with user-approved retention rules and conflict-resolution workflows.
+        - **Review & Safe Exports:** Interactive review across Confirmed Duplicates, Unique Records, Potential Matches, and Critical Differences with verified reconciliation (`Original = Retained + Excluded`), 8 spreadsheet-safe CSV exports in CSV mode, and 4 read-only reports in Manual/PDF mode. (OCR for scanned PDFs, multi-column weighted CSV matching, and `.xlsx` imports are not supported.)
         """
     )
